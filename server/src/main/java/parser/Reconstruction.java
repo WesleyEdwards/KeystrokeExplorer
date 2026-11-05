@@ -1379,7 +1379,7 @@ public class Reconstruction {
                 baseState --;
                 idx = nextIdx;
             } else {
-                List<Integer> nextCorr = correspondance.allIdxInLastSnapshot.get(baseState+1);
+                IndexMap nextCorr = correspondance.allIdxInLastSnapshot.get(baseState+1);
                 int nextIdx = nextCorr.indexOf(idx);
                 baseState ++;
                 idx = nextIdx;

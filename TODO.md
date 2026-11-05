@@ -15,10 +15,44 @@ and after anything that touches tree building: the golden tests catch any change
 
 ## Performance
 
-- [ ] **Parsing is slow.** Reconstruction takes ~21 s for the 1,340-edit blackjack log (store + summary add
-  ~2.7 s). Try ANTLR two-stage parsing (SLL prediction with `BailErrorStrategy`, falling back to LL only on
-  failure), which is commonly several times faster; the golden tests verify nothing changes.
-- [ ] Building the `TreeStore` takes ~2.4 s for 2.2M nodes; could be trimmed if it matters.
+Measured on the 1,340-edit blackjack fixture after JIT warm-up (a cold first build is roughly 1.5x slower).
+A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests unchanged:
+
+- [x] **Reconstruction was ~21 s; now ~3-4 s.** Profiling showed parsing was only ~11% of it: ~60% was
+  `TemporalHierarchy.setNumEdits` doing linear `List.indexOf` scans over a boxed per-character index map that
+  was copied twice per edit. Those maps are now `IndexMap`: the per-edit map is computed from the edit itself
+  (constant-time `get`/`indexOf`, no storage) and the "index in last compilable state" map is an `int[]`, only
+  when it differs. Heap held during reconstruction fell from ~680 MB to ~415 MB. Parsing is now two-stage (SLL
+  with bail-out, full LL only if that fails), 2.5-4x faster on its own.
+- [x] **The summary copied and pruned every state's tree** for `prunedSize`/`prunedHeight`, which nothing read.
+  Those fields are gone and `size`/`height` are counted in the store (~200 ms to ~20 ms).
+- [ ] **`TreeStore.from` is now the largest single cost** (~2.5 s for 2.2M nodes, ~30% of a build), followed by
+  parsing (~28%) and bridging-tree derivation (~26%).
+- [ ] **Pastes in non-compiling states are derived one character at a time.** `deriveTree` loops over every
+  character of a multi-character edit, and each step copies the whole previous tree and the next compilable
+  tree, then renumbers the result (`resetIds`). That loop was all of derivation's time (~24% of a build, half
+  of it copying). Doing a paste in one step was considered and not done: each step's renumbering consumes
+  session node ids and the per-character flags feed the next step, so a one-step version changes node ids in
+  every later state and probably the bridging trees themselves. It needs a decision on whether the trees may
+  change (then regenerate the golden files and check the result), not just a refactor. Note that the large
+  pastes in the blackjack fixture (states 139, 662, 663) end up with no tree anyway: `checkForErrors` rejects
+  the derived tree after it is built.
+- [ ] **Builds give no progress and block for the whole build.** `POST /trees` returns only when every state is
+  done (timeout 4 minutes), so the client can only show a spinner. Options, cheapest first: (a) a progress
+  endpoint the client polls while the build runs (`GET /trees/{sessionId}/progress` reporting states parsed /
+  derived, needing the session id before the build finishes, e.g. returned by a non-blocking `POST`); (b) stream
+  the summary as states finish (server-sent events or chunked JSON); (c) make early states browsable before the
+  build ends. (c) is hardest: bridging trees need the *next* compilable state and the temporal links are built
+  in order, so a state is only final once the next compilable state after it has been processed.
+- [ ] **Every state stores a complete tree.** ~2.2M nodes for 1,340 states (~1,600 per state), ~150 MB per
+  cached session, though most edits change one token. Sharing unchanged subtrees between consecutive states
+  (structural sharing / a persistent tree) would cut memory several-fold and shrink `TreeStore.from`, letting
+  the server cache more sessions. It is the riskiest change: `Node` objects carry per-state fields (`state`,
+  flags such as `newChanged`, `tparent`/`tchild` links) that would have to move out of shared nodes, and
+  `Reconstruction`, `TreeStore` and `TreeDisplay` all assume one tree per state. Do it after the golden tests
+  cover display output (pruning, collapse lists) as well as the raw trees.
+- [ ] `Node.numInserts` / `numDeletes` (computed by `setNumEdits`) are never read outside a debug `toString`.
+  Now cheap, but remove them or expose them if they are wanted for analysis.
 
 ## Client performance
 

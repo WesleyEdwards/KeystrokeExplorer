@@ -73,7 +73,7 @@ that exist in the data). Inserted text is green and deleted text red, with white
 ## Tree
 
 The Tree tab shows the parse tree of the code at the current event, root on the left. Trees are built by the
-server when you open a file, which takes a while for long sessions (around 20 s for 1,300 edits); a spinner
+server when you open a file, which takes a while for long sessions (around 6 s for 1,300 edits); a spinner
 shows meanwhile. If the server can't be reached, the tab says so.
 
 **States that don't compile** get a **bridging tree** when possible: a tree derived from the nearest states that

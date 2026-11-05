@@ -1,10 +1,8 @@
 package parser;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 public class TemporalHierarchy {
 
@@ -15,13 +13,13 @@ public class TemporalHierarchy {
     // idxInLastSnapshot[i] contains the index in the last snapshot (last edit)
     // for the character currently at index i. -1 if the character was just
     // inserted.
-    public List<Integer> idxInLastSnapshot = new ArrayList<>();
-    public List<List<Integer>> allIdxInLastSnapshot = new ArrayList<>();
+    public IndexMap idxInLastSnapshot = IndexMap.Edit.of(0, 0, 0, 0);
+    public List<IndexMap> allIdxInLastSnapshot = new ArrayList<>();
 
     // idxInLastCompilable[i] contains the index in the last compilable snapshot
     // for the character currently at index i. -1 if the character was inserted
     // since the last compilable event.
-    public List<List<Integer>> allIdxInLastCompilable = new ArrayList<>();
+    public List<IndexMap> allIdxInLastCompilable = new ArrayList<>();
 
     // Whether the last code snapshot was compilable
     // (the AST in the last iteration existed).
@@ -29,26 +27,11 @@ public class TemporalHierarchy {
     public List<Boolean> allCompilable = new ArrayList<>();
 
     public void temporalCorrespondence(int i, int treeNumber, String insertText, String deleteText) {
-        // Setup
-        final List<Integer> inserted = new ArrayList<>(Collections.nCopies(insertText.length(), -1));
-
-        // Set indices for the array: [0, 1, 2, 3, ...]
-        for (int index = 0; index < this.idxInLastSnapshot.size(); ++index) {
-            this.idxInLastSnapshot.set(index, index);
-        }
-
-        // beforeInsert/afterInsert are the mappings of all characters
-        // preceding/following the insertion and deletion.
-        final List<Integer> beforeInsert = this.idxInLastSnapshot.subList(0, i);
-        final List<Integer> afterInsert = this.idxInLastSnapshot.subList(i + deleteText.length(),
-                this.idxInLastSnapshot.size());
-
-        // Create the new array.
-        this.idxInLastSnapshot = Stream.concat(Stream.concat(beforeInsert.stream(), inserted.stream()),
-                afterInsert.stream()).toList();
-        this.idxInLastSnapshot = new ArrayList<>(this.idxInLastSnapshot);
-        this.allIdxInLastSnapshot.add(new ArrayList<>(this.idxInLastSnapshot));
-        this.allIdxInLastCompilable.add(new ArrayList<>(this.idxInLastSnapshot));
+        // The characters before the edit keep their index, the inserted ones are new (-1), and the rest
+        // shift. This is computed from the edit, not stored per character.
+        final IndexMap.Edit edit = IndexMap.Edit.of(i, insertText.length(), deleteText.length(), this.idxInLastSnapshot.size());
+        this.idxInLastSnapshot = edit;
+        this.allIdxInLastSnapshot.add(edit);
 
 //        if (treeNumber >= 10 && treeNumber <= 15) {
 //            int sn = this.allIdxInLastSnapshot.size();
@@ -56,22 +39,22 @@ public class TemporalHierarchy {
 //            System.out.println(String.format("xyz%d (%d) ", treeNumber, lastMap.size()) + lastMap);
 //        }
 
-        // exit if the last tree was compilable
+        // If the last tree was compilable, the last compilable state is the last state.
         if (this.allCompilable.size() > 1 && (this.allCompilable.get(this.allCompilable.size() - 2))) {
+            this.allIdxInLastCompilable.add(edit);
             return;
         }
 
-        final var length = allIdxInLastCompilable.get(allIdxInLastCompilable.size() - 1).size();
+        // Otherwise send each character that wasn't just inserted through the previous state's map.
+        final int length = edit.size();
+        final int[] composed = new int[length];
         for (int k = 0; k < length; ++k) {
-            // If the character was not inserted, get the index from the
-            // idxInLastCompilable from the last snapshot.
-            int previousK = this.idxInLastSnapshot.get(k);
-
-            if (previousK != -1) {
-                final int newK = this.allIdxInLastCompilable.get(allIdxInLastCompilable.size() - 2).get(previousK);
-                this.allIdxInLastCompilable.get(allIdxInLastCompilable.size() - 1).set(k, newK);
-            }
+            int previousK = edit.get(k);
+            composed[k] = previousK == -1
+                    ? -1
+                    : this.allIdxInLastCompilable.get(allIdxInLastCompilable.size() - 1).get(previousK);
         }
+        this.allIdxInLastCompilable.add(new IndexMap.Array(composed));
     }
 
     public void temporalHierarchy(Node tree, List<String> codeStates) {
@@ -143,7 +126,7 @@ public class TemporalHierarchy {
 
             // Forward pass (start -> end) for deletions
             for (int index = firstState + 1; index <= finalState; ++index) {
-                final List<Integer> idxInLastSnapshot = this.allIdxInLastSnapshot.get(index);
+                final IndexMap idxInLastSnapshot = this.allIdxInLastSnapshot.get(index);
 
                 // Shrink the start & end so they fit in the selection
                 int startIndex = Math.max(idxInLastSnapshot.indexOf(start), 0);
@@ -166,8 +149,11 @@ public class TemporalHierarchy {
                     endIndex += 1;
                 }
 
-                final List<Integer> selection = idxInLastSnapshot.subList(startIndex, endIndex + 1);
-                final int newSize = selection.size();
+                // The size of the selection [startIndex, endIndex]; as List.subList, an inverted range throws.
+                if (startIndex > endIndex + 1) {
+                    throw new IllegalArgumentException("fromIndex(" + startIndex + ") > toIndex(" + (endIndex + 1) + ")");
+                }
+                final int newSize = endIndex + 1 - startIndex;
 
                 tree.numInserts += Math.max(0, newSize - oldSize);
                 tree.numDeletes += Math.max(0, oldSize - newSize);
@@ -277,7 +263,7 @@ public class TemporalHierarchy {
     }
 
     /* Return a tuple of (start, end) */
-    private int[] prev_start_end(int start, int end, List<Integer> idxInLastSnapshot, String codeState) {
+    private int[] prev_start_end(int start, int end, IndexMap idxInLastSnapshot, String codeState) {
         int n = idxInLastSnapshot.size();
         int i = start;
         // end inclusive

@@ -85,8 +85,10 @@ histories.
 
 ## Performance notes
 
-- Building trees is the slow part: about 20 s for a 1,300-edit session, most of it parsing. The client shows a
-  spinner meanwhile, and the server queues builds beyond `limits.maxConcurrentBuilds`.
+- Building trees is the slow part: about 6 s for a 1,300-edit session, split roughly evenly between packing the
+  store, parsing (two-stage: fast SLL, full LL only on failure) and deriving bridging trees. The client shows a
+  spinner meanwhile, and the server queues builds beyond `limits.maxConcurrentBuilds`. Measurements and the
+  remaining options are in [TODO.md](../TODO.md#performance).
 - The client fetches one state's tree at a time, keeps the last 60, and prefetches the neighbouring states so
   stepping stays smooth.
 - Known inefficiencies and their fixes are listed in [TODO.md](../TODO.md#client-performance).

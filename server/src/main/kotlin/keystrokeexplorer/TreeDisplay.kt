@@ -47,24 +47,6 @@ class TreeDisplay(private val store: TreeStore) {
     }
 
     // ---------------------------------------------------------------------------------------------
-    // utils/Node.ts getSize / getHeight
-    // ---------------------------------------------------------------------------------------------
-    fun size(root: DNode): Int? = when (store.name(root.node)) {
-        "EMPTY" -> 0
-        "UNCOMPILABLE" -> null
-        else -> countNodes(root)
-    }
-
-    fun height(root: DNode): Int? = when (store.name(root.node)) {
-        "EMPTY" -> 0
-        "UNCOMPILABLE" -> null
-        else -> depth(root)
-    }
-
-    private fun countNodes(n: DNode): Int = 1 + n.children.sumOf { countNodes(it) }
-    private fun depth(n: DNode): Int = 1 + (n.children.maxOfOrNull { depth(it) } ?: 0)
-
-    // ---------------------------------------------------------------------------------------------
     // Tree.tsx findCollapsible. `count` is the state; ancestors/descendants are looked up by id as in
     // tid2Node. Returns nothing; marks flags on the DNodes and adds ids to the lists.
     // ---------------------------------------------------------------------------------------------
@@ -265,17 +247,19 @@ class TreeDisplay(private val store: TreeStore) {
     // Assembled operations
     // ---------------------------------------------------------------------------------------------
 
+    /** Per-state size and height of the full tree, counted in the store without copying it. */
     fun summary(): List<StateSummary> = (0 until store.stateCount).map { state ->
-        val full = copy(state)
-        val pruned = copy(state).also { prune(it) }
+        val root = store.root(state)
+        val noTree = when (store.name(root)) { "EMPTY" -> 0; "UNCOMPILABLE" -> null; else -> -1 }
         StateSummary(
-            derived = store.has(store.root(state), TreeStore.DERIVED),
-            size = size(full),
-            height = height(full),
-            prunedSize = size(pruned),
-            prunedHeight = height(pruned),
+            derived = store.has(root, TreeStore.DERIVED),
+            size = if (noTree == -1) storeSize(root) else noTree,
+            height = if (noTree == -1) storeDepth(root) else noTree,
         )
     }
+
+    private fun storeSize(node: Int): Int = 1 + (0 until store.childCount(node)).sumOf { storeSize(store.child(node, it)) }
+    private fun storeDepth(node: Int): Int = 1 + ((0 until store.childCount(node)).maxOfOrNull { storeDepth(store.child(node, it)) } ?: 0)
 
     /** Runs auto-prune over every state's pruned tree (as the client did on load) to collect the lists. */
     fun uncollapseLists(o: DisplayOptions): UncollapseLists {

@@ -18,8 +18,6 @@ export type StateSummary = {
     derived: boolean;
     size: number | null;
     height: number | null;
-    prunedSize: number | null;
-    prunedHeight: number | null;
 };
 
 export type TreeSessionSummary = {

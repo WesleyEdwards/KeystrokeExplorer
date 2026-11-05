@@ -43,7 +43,6 @@ class BuildTreesTest {
         // The finished program is valid Python 3 (f-string, print function), so the last state parses.
         assertTrue(summary.states.last().size!! > 0)
         assertEquals(false, summary.states.last().derived)
-        assertTrue(summary.states.last().prunedSize!! < summary.states.last().size!!)
     }
 
     @Test
@@ -61,9 +60,13 @@ class BuildTreesTest {
         val last = request.edits.size - 1
         val full = Server.stateTree.test(summary.sessionId, last, null, DisplayOptions(pruned = false))
         assertEquals(fullTrees(request).trees[last], full.tree)
-        val pruned = Server.stateTree.test(summary.sessionId, last, null, DisplayOptions())
         fun TreeNode.count(): Int = 1 + children.sumOf { it.count() }
-        assertEquals(summary.states[last].prunedSize, pruned.tree.count())
+        fun TreeNode.depth(): Int = 1 + (children.maxOfOrNull { it.depth() } ?: 0)
+        assertEquals(summary.states[last].size, full.tree.count())
+        assertEquals(summary.states[last].height, full.tree.depth())
+        // Pruning (on by default) collapses single-child chains, so the served tree is smaller.
+        val pruned = Server.stateTree.test(summary.sessionId, last, null, DisplayOptions())
+        assertTrue(pruned.tree.count() < full.tree.count())
     }
 
     @Test

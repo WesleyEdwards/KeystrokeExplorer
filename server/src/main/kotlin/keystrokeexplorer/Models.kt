@@ -57,10 +57,8 @@ data class StateSummary(
     val derived: Boolean,
     /** Node count of the full tree; 0 for an empty file, null when the state has no tree. */
     val size: Int?,
+    /** Depth of the full tree, likewise. */
     val height: Int?,
-    /** The same for the pruned tree (single-child chains collapsed), before auto-collapse/combine. */
-    val prunedSize: Int?,
-    val prunedHeight: Int?,
 )
 
 /** How to prepare a tree for display; mirrors the client's tree settings. */

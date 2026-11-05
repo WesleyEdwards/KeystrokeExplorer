@@ -67,8 +67,8 @@ Request (JSON):
 `edits` are the task's `File.Edit` / `X-FileInit` rows in order. `compilable` is the dataset's
 `X-Compilable` column; omit it (or send `null`) to let the server's Python 3 parser decide.
 
-Response: a `sessionId` plus one summary per edit (`derived`, and `size`/`height` of the full and pruned
-tree, null when the state has no tree). The session id is a hash of the request, so building the same log
+Response: a `sessionId` plus one summary per edit (`derived`, and the `size` and `height` of its tree: 0
+for an empty file, null when the state has no tree). The session id is a hash of the request, so building the same log
 again is instant while it is cached.
 
 ### `GET /trees/{sessionId}/states/{state}`: one state's tree
