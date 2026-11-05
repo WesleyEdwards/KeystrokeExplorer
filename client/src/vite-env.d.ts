@@ -12,7 +12,3 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
-
-declare module 'save-svg-as-png' {
-  export function svgAsPngUri(element: Element, options?: { excludeUnusedCss?: boolean }): Promise<string>;
-}

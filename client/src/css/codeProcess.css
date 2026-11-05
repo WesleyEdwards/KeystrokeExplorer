@@ -1,12 +1,21 @@
-/* Code process chart (CodeProcess.tsx). Bars take this fill; the playbar and start/end markers set their own. */
+/* Code process chart (CodeProcess.tsx): a canvas with the playbar laid over it. */
 #chart {
+    position: relative;
     width: 100%;
     height: 200px;
     overflow: hidden;
 }
 
-#chart rect {
-    fill: steelblue;
-    stroke: steelblue;
-    stroke-width: 1px;
+#chart canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+#chart .playbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2.5px;
 }

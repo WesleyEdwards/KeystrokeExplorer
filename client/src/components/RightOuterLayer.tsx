@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { memo, useState } from "react"
 import type { ReactNode } from "react"
 import Drawer from '@mui/material/Drawer';
 import Box from '@mui/material/Box';
@@ -29,8 +29,12 @@ const HOTKEYS = [
 type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "playback" | "setPlayback" | "codeStates" |
     "fetchSuccess" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & { selectionDf: IDataFrame | undefined };
 
-/** The tabbed panel (edit table, parse tree, code process chart) with its settings and hotkeys drawers. */
-export default function RightOuterLayer({ treeSession, derivedStates, selectionDf, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef }: RightOuterLayerProps) {
+/**
+ * The tabbed panel (edit table, parse tree, code process chart) with its settings and hotkeys drawers.
+ * Memoized: every prop is stable apart from `playback`, so hovering a tree node (which re-renders Data to update
+ * the editor) doesn't re-render the panel.
+ */
+export default memo(function RightOuterLayer({ treeSession, derivedStates, selectionDf, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef }: RightOuterLayerProps) {
     const [tab, setTab] = useState<typeof TABS[number]["id"]>("table")
 
     // Settings
@@ -128,7 +132,7 @@ export default function RightOuterLayer({ treeSession, derivedStates, selectionD
             </Drawer>
         </div>
     )
-}
+})
 
 function DrawerPanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
     return (
