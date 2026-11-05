@@ -35,14 +35,83 @@ data class Edit(
     val compilable: Boolean? = null,
 )
 
+/**
+ * Result of building a task's trees. The trees themselves stay on the server (a long session has millions
+ * of nodes); the client fetches the ones it shows with [sessionId].
+ */
 @Serializable
-data class BuildTreesResponse(
+data class TreeSessionSummary(
+    /** Identifies the built trees in later requests. Derived from the request, so rebuilding is idempotent. */
+    val sessionId: String,
     /** `SubjectID_AssignmentID_CodeStateSection`. */
     val key: String,
-    /** Percentage (0–100) of code states for which a tree could be produced. */
+    /** Percentage (0–100) of code states whose tree derivation did not fail. Not a coverage measure. */
     val successRate: Double,
-    /** One tree per edit, in the same order as [BuildTreesRequest.edits]. */
-    val trees: List<TreeNode>,
+    /** One entry per edit, in the same order as [BuildTreesRequest.edits]. */
+    val states: List<StateSummary>,
+)
+
+@Serializable
+data class StateSummary(
+    /** The state's tree was derived from neighbouring states rather than parsed. */
+    val derived: Boolean,
+    /** Node count of the full tree; 0 for an empty file, null when the state has no tree. */
+    val size: Int?,
+    val height: Int?,
+    /** The same for the pruned tree (single-child chains collapsed), before auto-collapse/combine. */
+    val prunedSize: Int?,
+    val prunedHeight: Int?,
+)
+
+/** How to prepare a tree for display; mirrors the client's tree settings. */
+@Serializable
+data class DisplayOptions(
+    /** Collapse single-child chains. */
+    val pruned: Boolean = true,
+    /** Mark subtrees that have not changed recently as collapsed. */
+    val autoPrune: Boolean = true,
+    /** How many earlier states auto-prune looks at. */
+    val pruneBefore: Int = 5,
+    /** How many later states auto-prune looks at. */
+    val pruneAfter: Int = 20,
+    /** Merge runs of collapsed siblings into one "..." node (requires [autoPrune]). */
+    val autoCombine: Boolean = false,
+)
+
+@Serializable
+data class StateTree(
+    val tree: TreeNode,
+    /** Ids in [tree] to expand when stepping backwards (auto-prune bookkeeping for the tree drawing). */
+    val uncollapseLeft: List<Int>,
+    /** Ids in [tree] to expand when stepping forwards. */
+    val uncollapseRight: List<Int>,
+)
+
+/** A tree node's identity and temporal links, without its subtree. */
+@Serializable
+data class NodeInfo(
+    val id: Int,
+    /** The (last) code state this node belongs to. */
+    val state: Int,
+    val name: String,
+    val startIndex: Int,
+    val length: Int,
+    val tparent: Int? = null,
+    val dparent: Int? = null,
+    val tchild: Int? = null,
+    val dchild: Int? = null,
+)
+
+/** A node and where it sits in its history across code states. */
+@Serializable
+data class NodeHistory(
+    val node: NodeInfo,
+    /** Earliest ancestor reachable through temporal parents. */
+    val first: NodeInfo,
+    /** Latest descendant reachable through temporal children. */
+    val last: NodeInfo,
+    val previous: NodeInfo? = null,
+    val next: NodeInfo? = null,
 )
 
 /**
@@ -73,6 +142,11 @@ data class TreeNode(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val newChildrenChanged: Boolean? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val childrenChanged: Boolean? = null,
     val children: List<TreeNode> = emptyList(),
+    // Display-only flags, set by auto-prune / auto-combine (see TreeDisplay).
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val collapse: Boolean? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val newLCollapse: Boolean? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val newRCollapse: Boolean? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val combSiblings: Boolean? = null,
 )
 
 /** Operational limits, configurable per deployment in `settings.json` under `"limits"`. */
@@ -84,4 +158,8 @@ data class BuildLimits(
     val maxCodeLength: Int = 500_000,
     /** How many tree builds may run at once; extra requests wait. 0 means one per CPU core. */
     val maxConcurrentBuilds: Int = 0,
+    /** Built tasks kept in memory for the client to browse. The least recently used is dropped first. */
+    val maxCachedSessions: Int = 8,
+    /** Approximate memory budget for cached sessions, in MiB. */
+    val maxCacheMegabytes: Int = 1024,
 )

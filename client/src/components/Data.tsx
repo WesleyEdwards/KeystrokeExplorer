@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import React from "react";
 import { DataFrame, IDataFrame } from "data-forge";
 import { parse } from 'papaparse';
@@ -7,7 +7,7 @@ import { convertSqliteToDataFrame } from "../utils/sqliteToProgSnap2";
 import LeftHeader from "./LeftHeader";
 import RightOuterLayer from "./RightOuterLayer";
 import Code from "./Code";
-import { Node, getHeight, getSize } from "../utils/Node";
+import { buildTrees, BuildTreesRequest, TreeSessionClient } from "../utils/treeApi";
 
 import { json } from "d3";
 import { Edit, CodeHighlight } from "../utils/types";
@@ -21,7 +21,7 @@ const parseCompilable = (value: unknown): boolean | null => {
 };
 
 /** Reduces a ProgSnap2 edit row to what the server's /buildTrees endpoint needs. */
-const toServerEdit = (row: any) => ({
+const toServerEdit = (row: any): BuildTreesRequest["edits"][number] => ({
     location: Number(row.SourceLocation) || 0,
     insertText: row.InsertText != null ? String(row.InsertText) : "",
     deleteText: row.DeleteText != null ? String(row.DeleteText) : "",
@@ -51,8 +51,9 @@ export default function Data() {
 
     const [selectionDf, setSelectionDf] = useState<IDataFrame>();
 
-    const [precompiledTrees, setPrecompiledTrees] = useState<Array<Node>>(undefined)
-    const [prunedTrees, setPrunedTrees] = useState<Array<Node>>([])
+    // The current task's trees live on the server; this holds the summary and fetches trees on demand.
+    // null while building (or before any task is selected).
+    const [treeSession, setTreeSession] = useState<TreeSessionClient | null>(null)
     // TODO parse errors
     const [astParseErrors, setAstParseErrors] = useState<Array<string>>([])
 
@@ -61,12 +62,12 @@ export default function Data() {
 
     const abortController = useRef(new AbortController());
 
-    const [ tid2Node, setTid2Node ] = useState({})
-
-    const [treeSizes, setTreeSizes] = useState<Array<number>>([]);
-    const [treeHeights, setTreeHeights] = useState<Array<number>>([]);
-    const [ptreeSizes, setPTreeSizes] = useState<Array<number>>([]);
-    const [ptreeHeights, setPTreeHeights] = useState<Array<number>>([]);
+    const states = treeSession?.summary.states ?? [];
+    const treeSizes = useMemo(() => states.map(s => s.size), [states]);
+    const treeHeights = useMemo(() => states.map(s => s.height), [states]);
+    const ptreeSizes = useMemo(() => states.map(s => s.prunedSize), [states]);
+    const ptreeHeights = useMemo(() => states.map(s => s.prunedHeight), [states]);
+    const derivedStates = useMemo(() => states.map(s => s.derived), [states]);
 
     const editorRef = useRef(null);
 
@@ -192,10 +193,7 @@ export default function Data() {
 
         abortFetch()
         codeProcessRef.current = null
-        setPrecompiledTrees([])
-        setTreeHeights([])
-        setTreeSizes([])
-        setTid2Node({})
+        setTreeSession(null)
         setPlayback(0)
         extractStudentData()
     }
@@ -204,17 +202,6 @@ export default function Data() {
         onChangeTask()
     }, [task])
 
-    useEffect(() => {
-        if (precompiledTrees != undefined && precompiledTrees.length > 0) {
-            calcTreeStats(precompiledTrees)
-        }
-    }, [precompiledTrees])
-
-    useEffect(() => {
-        if (prunedTrees != undefined && prunedTrees.length > 0) {
-            pcalcTreeStats(prunedTrees)
-        }
-    }, [prunedTrees])
 
     const extractStudentData = () => {
         if (subject == null || subject == "") return
@@ -260,128 +247,25 @@ export default function Data() {
 
     const fetchTrees = async (selection: IDataFrame) => {
         setFetchSuccess(true)
-        // setPrecompiledTrees(undefined)
+        setTreeSession(null)
         const startTime = Date.now();
-        console.log("Fetching trees")
         const first = selection.first();
-        const postData = JSON.stringify({
+        const request: BuildTreesRequest = {
             subjectId: String(first.SubjectID ?? ""),
             assignmentId: String(first.AssignmentID ?? ""),
             codeStateSection: String(first.CodeStateSection ?? ""),
             edits: selection.toArray().map(toServerEdit),
-        });
-        const signal = abortController.current.signal;
+        };
         try {
-            const result = await fetch(`${import.meta.env.VITE_BACKEND_URL}/buildTrees`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-                body: postData,
-                signal,
-            });
-            if (!result.ok) {
-                // The server describes the problem in an LSError body: { http, detail, message }.
-                const error = await result.json().catch(() => null);
-                throw new Error(error?.message || error?.detail || `Server responded ${result.status}`);
-            }
-            const response: { key: string, successRate: number, trees: Node[] } = await result.json();
-            setPrecompiledTrees(response.trees)
-            makeTid2Node(response.trees)
-            pruneTrees(response.trees)
-            console.log(`Built ${response.trees.length} trees for ${response.key} (${response.successRate}% with trees) in ${Date.now()-startTime} ms`)
+            const summary = await buildTrees(request, abortController.current.signal);
+            setTreeSession(new TreeSessionClient(summary, request))
+            console.log(`Built ${summary.states.length} trees for ${summary.key} in ${Date.now()-startTime} ms`)
         } catch (error) {
             if (error?.name != "AbortError") {
                 console.error("Failed to build trees:", error)
-                setPrecompiledTrees(undefined)
                 setFetchSuccess(false)
             }
         }
-    }
-
-    const makeTid2Node = async (trees) => {
-        let dict = {}
-        let state = 0; 
-        console.log(trees)
-        for (const node of trees) {
-            dict = makeTid2NodeRecursive(node, dict, state)
-            state ++;
-        }
-        setTid2Node(dict)
-    }
-
-    const makeTid2NodeRecursive = (node, dict, state) => {
-        if (node.children != undefined && node.children.length > 0) {
-            for (let i = 0; i < node.children.length; i++) {
-                dict = makeTid2NodeRecursive(node.children.at(i), dict, state)
-            }
-        } 
-        dict[node.id] = {...node, "state": state}
-        return dict
-    }
-
-    const pruneTrees = async (trees) => {
-        const startTime = Date.now();
-
-        if (trees.length == 0) {
-            return;
-        }
-        const pruned = []
-        for (const node of trees) {
-            const copyNode = JSON.parse(JSON.stringify(node))
-            pruneRecursive(copyNode)
-            pruned.push(copyNode)
-        }
-        setPrunedTrees(pruned)
-        console.log(pruned)
-        console.log(`Finished pruning in ${Date.now()-startTime} ms`)
-    }
-
-    const pruneRecursive = (node : Node) => {
-        if (node.children == undefined || node.children.length == 0) return;
-        for (let i = 0; i < node.children.length; i++) {
-            pruneRecursive(node.children.at(i))
-        }
-        for (let i = 0; i < node.children.length; i++) {
-            const child : Node = node.children.at(i) 
-            if (child.children.length == 1 && !Object.hasOwn(child, "childrenChanged") && !Object.hasOwn(child, "newChildrenChanged")) {
-                node.children[i] = child.children.at(0)
-            }
-        }
-    }
-    // useEffect(() => {
-    //     console.log("tree sizes changed")
-    //     console.log(treeSizes)
-    //     // if (treeSizes != undefined && treeSizes.length > 0) {
-    //     //     console.log("showing chart")
-    //     //     setShowChart(true);
-    //     // }
-    // }, [treeSizes])
-
-    const calcTreeStats = (trees) => {
-        let sizes = []
-        let heights = []
-        for (const node of trees) {
-            sizes.push(getSize(node))
-            heights.push(getHeight(node))
-        }
-        setTreeHeights(heights);
-        setTreeSizes(sizes);
-        // console.log("tree sizes", sizes)
-        // console.log("tree heights", heights)
-    }
-
-    const pcalcTreeStats = (trees) => {
-        let sizes = []
-        let heights = []
-        for (const node of trees) {
-            sizes.push(getSize(node))
-            heights.push(getHeight(node))
-        }
-        setPTreeHeights(heights);
-        setPTreeSizes(sizes);
-
     }
 
 
@@ -476,7 +360,7 @@ export default function Data() {
         let tempState = playback
         while (tempState < codeStates.length - 2) {
             tempState++
-            if (precompiledTrees.at(tempState).derived) {
+            if (derivedStates[tempState]) {
                 setPlayback(tempState)
                 return;
             }
@@ -488,7 +372,7 @@ export default function Data() {
         let tempState = playback
         while (tempState > 0) {
             tempState--
-            if (precompiledTrees.at(tempState).derived) {
+            if (derivedStates[tempState]) {
                 setPlayback(tempState)
                 return;
             }
@@ -616,8 +500,8 @@ export default function Data() {
             </div>
             <div className="3xl:flex w-full items-start p-4 pr-8 pl-0 h-screen flex-wrap">
                 <RightOuterLayer
-                    precompiledTrees={precompiledTrees}
-                    prunedTrees={prunedTrees}
+                    treeSession={treeSession}
+                    derivedStates={derivedStates}
                     selectionDf={selectionDf}
                     playback={playback}
                     setPlayback={setPlayback}
@@ -629,7 +513,6 @@ export default function Data() {
                     ptreeSizes={ptreeSizes}
                     setHoverHighlights={setHoverHighlights}
                     editorRef={editorRef}
-                    tid2Node={tid2Node}
                     codeProcessRef={codeProcessRef}
                     fetchTrees={fetchTrees}
                 ></RightOuterLayer>

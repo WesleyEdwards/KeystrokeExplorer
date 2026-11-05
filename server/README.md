@@ -43,7 +43,10 @@ Notable settings:
 
 ## API
 
-### `POST /buildTrees`
+A task's trees are built once and kept on the server (a long session has millions of nodes, far too
+much to send to a browser); the client then fetches what it displays.
+
+### `POST /trees`: build
 
 Request (JSON):
 
@@ -61,26 +64,50 @@ Request (JSON):
 `edits` are the task's `File.Edit` / `X-FileInit` rows in order. `compilable` is the dataset's
 `X-Compilable` column; omit it (or send `null`) to let the server's Python 3 parser decide.
 
-Response:
+Response: a `sessionId` plus one summary per edit (`derived`, and `size`/`height` of the full and pruned
+tree, null when the state has no tree). The session id is a hash of the request, so building the same log
+again is instant while it is cached.
 
-```json
-{ "key": "Student1_Assign1_task1.py", "successRate": 100.0, "trees": [ { "id": 0, "name": "RootContext", ... } ] }
-```
+### `GET /trees/{sessionId}/states/{state}`: one state's tree
 
-One tree per edit. Each node has `id`, `name`, `startIndex`, `length`, `text` (terminals only) and
-`children`; the flags `tparent`, `dparent`, `tchild`, `dchild`, `transient`/`newTransient`,
-`changed`/`newChanged`, `derived` and `childrenChanged`/`newChildrenChanged` are present only when set.
-Node ids are numbered from 0 per request, so the same input always gives the same output.
+Query parameters mirror the client's tree settings: `pruned` (collapse single-child chains, default true),
+`autoPrune`, `pruneBefore`, `pruneAfter`, `autoCombine`. Returns `{ tree, uncollapseLeft, uncollapseRight }`.
 
-Errors use Lightning Server's `{ "http", "detail", "message" }` body. `detail` is one of `invalid-edit`
-(400: edits that run outside the code, usually rows from different tasks mixed together or out of order),
-`too-large` (413), or `reconstruction-failed` (500).
+Nodes have `id`, `name`, `startIndex`, `length`, `text` (terminals only) and `children`; the flags
+`tparent`, `dparent`, `tchild`, `dchild`, `transient`/`newTransient`, `changed`/`newChanged`, `derived`,
+`childrenChanged`/`newChildrenChanged` and the display flags `collapse`, `newLCollapse`, `newRCollapse`,
+`combSiblings` are present only when set. Node ids are numbered per build, so the same input always gives
+the same ids.
 
-Responses are gzip-compressed when the client sends `Accept-Encoding: gzip` (browsers do).
+### `GET /trees/{sessionId}/nodes/{id}`: node history
 
-### `GET /`
+The node with its `first`, `previous`, `next` and `last` instances across states.
 
-Health check; returns `OK`.
+### `GET /trees/{sessionId}/nodes/{id}/at/{state}`: track a node
+
+The node's instance in another state, or `null` when its history doesn't reach it.
+
+### Errors
+
+Lightning Server's `{ "http", "detail", "message" }` body. `detail` is one of `invalid-edit` (400: edits
+that run outside the code, usually rows from different tasks mixed together or out of order), `too-large`
+(413), `reconstruction-failed` (500), `session-expired` (404: evicted from the cache; build again),
+`no-such-state` / `no-such-node` (404).
+
+Responses are gzip-compressed when the client sends `Accept-Encoding: gzip` (browsers do). `GET /` is a
+health check returning `OK`.
+
+### Cache
+
+`limits.maxCachedSessions` (default 8) and `limits.maxCacheMegabytes` (default 1024) bound the built
+sessions kept in memory; the least recently used goes first. A 1,340-edit session is about 150 MB.
+
+## Tests
+
+`./gradlew test` includes golden-file tests (`GoldenTreesTest`): every state's tree for the logs in
+`src/test/resources/fixtures` is hashed and compared with `src/test/resources/golden`. A failure names the
+states whose trees changed. After an intentional change to tree building, run
+`./gradlew test -PupdateGolden` and review the golden diff.
 
 ## Deploying
 

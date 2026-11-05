@@ -11,7 +11,7 @@ import InfoIcon from '@mui/icons-material/Info';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 
 
-export default function RightOuterLayer({precompiledTrees, prunedTrees, selectionDf, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, ptreeSizes, ptreeHeights, setHoverHighlights, editorRef, tid2Node, codeProcessRef, fetchTrees}) {
+export default function RightOuterLayer({treeSession, derivedStates, selectionDf, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, ptreeSizes, ptreeHeights, setHoverHighlights, editorRef, codeProcessRef, fetchTrees}) {
     const [dashboardTitle, setDashboardTitle] = useState("table")
 
     
@@ -203,8 +203,8 @@ export default function RightOuterLayer({precompiledTrees, prunedTrees, selectio
             <div className="flex-1 h-full border-2">
                 {dashboardTitle == "tree" && <div className="h-full">
                     <Tree className="h-full"
-                        precompiledTrees={precompiledTrees}
-                        prunedTrees={prunedTrees}
+                        treeSession={treeSession}
+                        derivedStates={derivedStates}
                         playback={playback}
                         setPlayback={setPlayback}
                         codeStates={codeStates}
@@ -215,7 +215,6 @@ export default function RightOuterLayer({precompiledTrees, prunedTrees, selectio
                         ptreeSizes={ptreeSizes}
                         setHoverHighlights={setHoverHighlights}
                         editorRef={editorRef}
-                        tid2Node={tid2Node}
                         showPruned={showPruned}
                         showDerived={showDerived}
                         showChart={showChart}
@@ -245,7 +244,7 @@ export default function RightOuterLayer({precompiledTrees, prunedTrees, selectio
                     <TreeSizeChart 
                         treeSizes={treeSizes}
                         treeHeights={treeHeights}
-                        precompiledTrees={precompiledTrees}
+                        derivedStates={derivedStates}
                         playback={playback}
                     ></TreeSizeChart>
                 </div>} */}

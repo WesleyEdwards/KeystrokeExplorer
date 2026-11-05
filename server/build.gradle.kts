@@ -58,4 +58,9 @@ application {
 
 tasks.test {
     useJUnitPlatform()
+    // The blackjack golden fixture holds ~2 million tree nodes.
+    maxHeapSize = "4g"
+    // ./gradlew test -PupdateGolden rewrites the golden files (see GoldenTreesTest).
+    systemProperty("updateGolden", project.hasProperty("updateGolden").toString())
+    inputs.dir("src/test/resources")
 }

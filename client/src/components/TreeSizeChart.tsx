@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Plot from 'react-plotly.js';
 import { useResize, useContainerDimensions } from '../utils/windowDimensions';
 
-export default function TreeSizeChart({treeSizes, treeHeights, precompiledTrees, playback}) {
+export default function TreeSizeChart({treeSizes, treeHeights, derivedStates, playback}) {
     // const { width, height } = useResize()    
     // console.log(width)
 
@@ -22,7 +22,7 @@ export default function TreeSizeChart({treeSizes, treeHeights, precompiledTrees,
                 data={[
                     {
                         x: [...Array(treeSizes.length).keys()],
-                        y: [...Array(treeSizes.length).keys()].map(i => !precompiledTrees[i].derived || (i+1 < precompiledTrees.length && !precompiledTrees[i+1].derived) ? treeSizes[i] : null),
+                        y: [...Array(treeSizes.length).keys()].map(i => !derivedStates[i] || (i+1 < derivedStates.length && !derivedStates[i+1]) ? treeSizes[i] : null),
                         type: 'lines',
                         // name: 'Parse Tree',
                         line :{
@@ -32,7 +32,7 @@ export default function TreeSizeChart({treeSizes, treeHeights, precompiledTrees,
                     },
                     {
                         x: [...Array(treeSizes.length).keys()],
-                        y: [...Array(treeSizes.length).keys()].map(i => precompiledTrees[i].derived || (i+1 < precompiledTrees.length && precompiledTrees[i+1].derived) ? treeSizes[i] : null),
+                        y: [...Array(treeSizes.length).keys()].map(i => derivedStates[i] || (i+1 < derivedStates.length && derivedStates[i+1]) ? treeSizes[i] : null),
                         type: 'lines',
                         // name: 'Bridging Parse Tree',
                         line :{

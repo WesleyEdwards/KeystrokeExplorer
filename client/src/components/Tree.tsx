@@ -1,33 +1,45 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import * as d3 from "d3";
-import { Node } from "../utils/Node";
 import '../css/tree.css'
 import mapNodeNames from "../utils/mapNodeNames"
 import TreeSizeChart from "./TreeSizeChart";
 import CloseIcon from '@mui/icons-material/Close';
 import CollapsibleTreeDraw from './CollapsibleTreeDraw.jsx'
-import Button from '@mui/material/Button';
+import { DisplayOptions, NodeInfo, StateTree, TreeSessionClient } from "../utils/treeApi";
 
-export default function Tree({precompiledTrees, prunedTrees, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, ptreeSizes, ptreeHeights, setHoverHighlights, editorRef, tid2Node, showPruned, showDerived, showChart, autoPrune, pruneBefore, pruneAfter, autoCombine, fetchTrees, autoFetch, selectionDf}) { 
-    const [loading, setLoading] = useState(false)
-    // const [showPruned, setShowPruned] = useState(true)
-    // const [showDerived, setShowDerived] = useState(true)
-    // const [showChart, setShowChart] = useState(false)
+// Trees are fetched from the server one state at a time (see utils/treeApi.ts). Pruning, auto-collapse,
+// sibling combining and node-history walks also run on the server, using the same rules this component
+// used to apply to every state's tree in the browser.
+export default function Tree({treeSession, derivedStates, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, ptreeSizes, ptreeHeights, setHoverHighlights, editorRef, showPruned, showDerived, showChart, autoPrune, pruneBefore, pruneAfter, autoCombine, fetchTrees, autoFetch, selectionDf}: {treeSession: TreeSessionClient | null, [prop: string]: any}) { 
+    const loading = autoFetch && !treeSession && fetchSuccess && codeStates.length > 0
 
     const [ selected, setSelected ] = useState(false)
-    const [ selectedNode, setSelectedNode ] = useState<Node>(null);
-    const currNode = useRef(null)
+    const [ selectedNode, setSelectedNode ] = useState<NodeInfo>(null);
+    const currNode = useRef<NodeInfo | null>(null)
 
     const [ nodeName, setNodeName ] = useState("");
-    const [ firstInstance, setFirstInstance ] = useState(null);
-    const [ lastInstance, setLastInstance ] = useState(null) 
+    const [ firstInstance, setFirstInstance ] = useState<NodeInfo>(null);
+    const [ lastInstance, setLastInstance ] = useState<NodeInfo>(null) 
     const zoom = useRef(null);
 
     const lastPlayback = useRef(null);
-    const uncollapseLList = useRef([]);
-    const uncollapseRList = useRef([]);
+    // Auto-prune bookkeeping read by CollapsibleTreeDraw; the server sends the ids relevant to each state.
+    const uncollapseLList = useRef<number[]>([]);
+    const uncollapseRList = useRef<number[]>([]);
 
-    
+    // Recently fetched trees (and in-flight requests), so stepping back and forth doesn't refetch.
+    const treeCache = useRef(new Map<string, Promise<StateTree>>());
+    const drawRequest = useRef(0);
+
+    const options: DisplayOptions = useMemo(() => ({
+        pruned: !!showPruned,
+        autoPrune: !!autoPrune,
+        pruneBefore: Number(pruneBefore) || 0,
+        pruneAfter: Number(pruneAfter) || 0,
+        autoCombine: !!autoCombine,
+    }), [showPruned, autoPrune, pruneBefore, pruneAfter, autoCombine])
+    const optionsKey = JSON.stringify(options)
+
     const handleZoom = (e) => {
         d3.select("g#links")
             .attr("transform", e.transform)
@@ -36,230 +48,55 @@ export default function Tree({precompiledTrees, prunedTrees, playback, setPlayba
     }
 
     useEffect(() => {
+        let size = (d3.select("svg#tree").node() as HTMLElement).getBoundingClientRect();
+        zoom.current = d3.zoom()
+            .scaleExtent([0.8,4])
+            .translateExtent([[-200,-100], [size.width+300, size.height+100]])
+            .on("zoom", handleZoom)
+    }, [])
+
+    useEffect(() => {
         clearTree()
         setSelected(false)
         setSelectedNode(null)
         currNode.current = null
-        if (!autoFetch) {
-            setLoading(false);
-            return;
-        }
-        if (precompiledTrees === undefined){
-            setLoading(false);
-            return;
-        } 
-        setLoading(Object.keys(precompiledTrees).length == 0)
-        let size = (d3.select("svg#tree").node() as HTMLElement).getBoundingClientRect();
-        if (zoom.current == null) {
-            zoom.current = d3.zoom()
-                .scaleExtent([0.8,4])
-                .translateExtent([[-200,-100], [size.width+300, size.height+100]])
-                .on("zoom", handleZoom)
-        }
+        treeCache.current.clear()
+    }, [treeSession])
 
-    }, [precompiledTrees])
-
-    const fetchTreeHandler = (selectionDf) => {
-        setLoading(true)
-        fetchTrees(selectionDf)
-    }
-    
-
-    const findCollapsible = (node, count) => {
-        if (node.children === undefined || node.children === null || node.children.length == 0) return;
-        // const nodeData = node.data
-        let changes = false;
-        let newBefore = false;
-        let newAfter = false;
-    
-        let nodeAncestor = node;
-        let nodeState = count;
-        // console.log(node);
-        while (!changes && nodeAncestor && (nodeAncestor.tparent != null || nodeAncestor.dparent != null) && count - nodeState < pruneBefore) {
-            let lastId = nodeAncestor.id
-            nodeAncestor = nodeAncestor.dparent != null ? tid2Node[nodeAncestor.dparent] : tid2Node[nodeAncestor.tparent]
-            if (nodeAncestor === undefined){// || nodeAncestor && nodeAncestor.id == lastId) {
-                break
-            }
-            // console.log(nodeAncestor)
-            if (nodeAncestor && nodeAncestor.length != node.length) {
-                changes = true
-            }
-            nodeState = nodeAncestor.state
+    const getStateTree = (state: number): Promise<StateTree> => {
+        const key = `${treeSession.summary.sessionId}|${state}|${optionsKey}`
+        let tree = treeCache.current.get(key)
+        if (!tree) {
+            tree = treeSession.stateTree(state, options)
+            tree.catch(() => treeCache.current.delete(key))
+            treeCache.current.set(key, tree)
+            if (treeCache.current.size > 60) treeCache.current.delete(treeCache.current.keys().next().value)
         }
-        
-        // if (!changes && nodeAncestor && nodeAncestor.tparent == null && nodeAncestor.dparent == null) {
-        //     changes = true  
-        // }
-        if (!changes && nodeAncestor && (nodeAncestor.tparent != null || nodeAncestor.dparent != null) && count - nodeState >= pruneBefore) {
-            const newNodeAncestor = nodeAncestor.dparent != null ? tid2Node[nodeAncestor.dparent] : tid2Node[nodeAncestor.tparent]
-            if (newNodeAncestor && newNodeAncestor.length != node.length) {
-                newBefore = true
-            } 
-        } else if (!changes && nodeAncestor && nodeAncestor.tparent == null && nodeAncestor.dparent == null) {
-            if ( count - nodeState >= pruneBefore) {
-                newBefore = true
-            }
-            else {
-                changes = true
-            }
-        }
-    
-        let nodeChild = node;
-        nodeState = count;
-        while (!changes && nodeChild && (nodeChild.tchild != null || nodeChild.dchild != null) && nodeState - count < pruneAfter) {
-            let lastId = nodeChild.id
-            nodeChild = nodeChild.dchild != null ? tid2Node[nodeChild.dchild] : tid2Node[nodeChild.tchild]
-            if (nodeChild === undefined || nodeChild && nodeChild.id == lastId) {
-                break
-            }
-            // console.log(nodeChild)
-            if (nodeChild && nodeChild.length != node.length) {
-                changes = true
-            }
-            nodeState = nodeChild.state
-        } 
-        if (!changes && nodeChild && (nodeChild.tchild != null || nodeChild.dchild != null) && nodeState - count >= pruneAfter) {
-            nodeChild = nodeChild.dchild != null ? tid2Node[nodeChild.dchild] : tid2Node[nodeChild.tchild]
-            // console.log(nodeChild && nodeChild.length != nodeData.length)
-            if (nodeChild && nodeChild.length != node.length) {
-                newAfter = true
-            } 
-        } 
-        
-        let newLCollapse = newBefore && !changes 
-        let newRCollapse = newAfter && !changes
-        if (newLCollapse && node.children != null) {
-            node.newLCollapse = true
-            for (const child of node.children) {
-                // findCollapsible(child, count)
-                const parentId = node.dparent != null ? node.dparent : node.tparent
-                uncollapseLList.current = [...uncollapseLList.current, parentId]
-            }
-            // console.log("new collapse", count, node)
-
-        }
-        else if (newRCollapse && node.children != null) {
-            node.newRCollapse = true
-            for (const child of node.children) {
-                // const childId = node.dchild != null ? node.dchild : node.tchild
-                // uncollapseRList.current = [...uncollapseLList.current, childId]
-                const parentId = node.dparent != null ? node.dparent : node.tparent
-                uncollapseRList.current = [...uncollapseRList.current, parentId]
-            }
-        }
-        // TODO for some files it collapses every tree at the root
-        else if (!changes && !newLCollapse && node.children != null && node.name != "RootContext") {
-            // console.log("collapse", count, node)
-            node.collapse = true
-        } 
-        // else {
-        for (const child of node.children) {
-            findCollapsible(child, count)
-        } 
-        // }
-      }
-
-    const findCombineSiblings = (node, state) => {
-        let combineList = []
-        let count = 0
-        for (const child of node.children) {
-            if (child.collapse && !child.newLCollapse && !child.newRCollapse) {
-                combineList.push(child)
-            }
-            else {
-                if (combineList.length > 1) {
-                    let combinedNode: Node = {
-                        id:0,
-                        startIndex:combineList[0].startIndex,
-                        length: combineList[combineList.length-1].startIndex + combineList[combineList.length-1].length - combineList[0].startIndex,
-                        name: "...",
-                        derived: false,
-                        children: combineList,
-                        collapse: true,
-                        combSiblings: true,
-                    }
-                    const insertAt = count - (combineList.length)
-                    node.children.splice(insertAt, combineList.length, combinedNode)
-                    if (state == 1490) {
-                        console.log(node.children)
-                    }
-                }
-                combineList = []
-                
-            }
-            
-            count++
-        }
-        if (combineList.length > 1) {
-            let combinedNode: Node = {
-                id:0,
-                startIndex:combineList[0].startIndex,
-                length: combineList[combineList.length-1].startIndex + combineList[combineList.length-1].length - combineList[0].startIndex,
-                name: "...",
-                derived: false,
-                children: combineList,
-                collapse: true,
-                combSiblings: true,
-            }
-            const insertAt = count - (combineList.length)
-            node.children.splice(insertAt, combineList.length, combinedNode)  
-        }
-
-        for (const child of node.children) {
-            if (!child.combSiblings) {
-                findCombineSiblings(child, state)
-            }
-        }
+        return tree
     }
 
     useEffect(() => {
-        if (!prunedTrees) return;
-        // const startTime = Date.now()
-        let count = 0
-        for (const tree of prunedTrees) {
-            if (autoPrune) {
-                findCollapsible(tree, count)
-                if (autoCombine) {
-                    findCombineSiblings(tree,count)
-                }
-            }
-            count++
-        }
-        // console.log(Date.now() - startTime)
-    }, [prunedTrees])
-
-    useEffect(() => {
-        if (precompiledTrees == null || precompiledTrees == undefined || precompiledTrees.length == 0) return;
-
-        if (selected) {
-            let node = currNode.current
-            let selectedState = currNode.current.state
-            while (selectedState != playback) {
-                if (selectedState < playback) {
-                    if (currNode.current.dchild == null && currNode.current.tchild == null) {break;}
-                    let child = node.dchild != null ? node.dchild : node.tchild;
-                    if (child == node.id) {break;}
-                    node = tid2Node[child]
-                    selectedState = node.state
-                } 
-                else {
-                    if (currNode.current.dparent == null && currNode.current.tparent == null) {break;}
-                    let parent = node.dparent != null ? node.dparent : node.tparent;
-                    if (parent == node.id) {break;}
-                    node = tid2Node[parent];
-                    if (!node) {break;}
-                    selectedState = node.state;
-                }
-            }
-            if (node != currNode.current && selectedState == playback) {
-                currNode.current = node
+        if (!treeSession) return;
+        const request = ++drawRequest.current
+        const target = playback
+        const run = async () => {
+            // Follow the selected node into the new state, as long as its history reaches it.
+            const tracking = selected && currNode.current && currNode.current.state != target
+                ? treeSession.trackNode(currNode.current.id, target)
+                : Promise.resolve(null)
+            const [tracked, stateTree] = await Promise.all([tracking, getStateTree(target)])
+            if (request != drawRequest.current) return; // a newer state was requested meanwhile
+            if (tracked) currNode.current = tracked
+            uncollapseLList.current = stateTree.uncollapseLeft
+            uncollapseRList.current = stateTree.uncollapseRight
+            buildTree(stateTree.tree, target)
+            // Prefetch the neighbours so stepping through states stays smooth.
+            for (const next of [target + 1, target - 1]) {
+                if (next >= 0 && next < treeSession.summary.states.length) getStateTree(next).catch(() => {})
             }
         }
-
-        buildTree()
-        // console.log(treeSizes)
-    }, [precompiledTrees, playback, showPruned, showDerived])
+        run().catch(error => console.error(`Failed to load the tree for state ${target}:`, error))
+    }, [treeSession, playback, showDerived, optionsKey])
 
     const clearTree = () => {
         d3.select("g#tree").selectAll("*").remove();
@@ -267,67 +104,27 @@ export default function Tree({precompiledTrees, prunedTrees, playback, setPlayba
         d3.select("g#nodes").selectAll("*").remove();
     }
 
-    const selectNewNode = (node: Node) => {
-        console.log(node)
+    const selectNewNode = async (node) => {
         const code = codeStates[playback];
-
-        setSelected(true);
-        setSelectedNode(tid2Node[node.id]);
-
-        currNode.current = tid2Node[node.id]
-        console.log(tid2Node[node.id]);
-
-        if (node.name === "Terminal") {
-            setNodeName(code.slice(node.startIndex, node.startIndex + node.length))
-        } else {
-            setNodeName(mapNodeNames(node.name));
-        }
-
-        // find the first tid
-        let currParent = tid2Node[node.id]
-        let lastNode = currParent
-        while (currParent.tparent !== undefined || currParent.dparent !== undefined) {
-            if (currParent.tparent !== undefined && tid2Node[currParent.tparent] !== undefined) {
-                currParent = tid2Node[currParent.tparent]
-                // console.log("tparent")
-                // console.log(tid2Node[currParent.tparent])
-            } else if (currParent.dparent !== undefined && tid2Node[currParent.dparent] !== undefined) {
-                // console.log("dparent")
-                // console.log(tid2Node[currParent.tparent])
-                currParent = tid2Node[currParent.dparent]
+        try {
+            const history = await treeSession.nodeHistory(node.id)
+            setSelected(true);
+            setSelectedNode(history.node);
+            currNode.current = history.node
+            if (node.name === "Terminal") {
+                setNodeName(code.slice(node.startIndex, node.startIndex + node.length))
+            } else {
+                setNodeName(mapNodeNames(node.name));
             }
-            if (currParent.id == lastNode.id) break
-            lastNode = currParent
+            setFirstInstance(history.first)
+            setLastInstance(history.last)
+        } catch (error) {
+            console.error(`Failed to load the history of node ${node.id}:`, error)
         }
-        setFirstInstance(currParent)
-
-        // find the last tid
-        let currChild = tid2Node[node.id]
-        lastNode = currChild
-        while (currChild.tchild !== undefined || currChild.dchild !== undefined) {
-            if (currChild.tchild !== undefined && tid2Node[currChild.tchild] !== undefined) {
-                currChild = tid2Node[currChild.tchild]
-            } else if (currChild.dchild !== undefined && tid2Node[currChild.dchild] !== undefined) {
-                currChild = tid2Node[currChild.dchild]
-            }
-            if (currChild.id == lastNode.id) break
-            lastNode = currChild
-        }
-        setLastInstance(currChild)
-
     }
 
-    const buildTree = () => {
-        let parseTree
-        if (showPruned) {
-            parseTree = prunedTrees[playback]
-            // console.log(parseTree)
-        } else {
-            parseTree = precompiledTrees[playback];
-        }
-        const code = codeStates[playback];
-        // console.log(code)
-        // console.log(parseTree)
+    const buildTree = (parseTree, state: number) => {
+        const code = codeStates[state];
 
         clearTree()
         
@@ -335,27 +132,23 @@ export default function Tree({precompiledTrees, prunedTrees, playback, setPlayba
             (parseTree["name"]=="EMPTY" && parseTree["children"].length == 0) || 
             parseTree["name"]=="UNCOMPILABLE" ||
             (!showDerived && Object.hasOwn(parseTree, "derived"))) {
-                lastPlayback.current = playback;
+                lastPlayback.current = state;
                 return;
             }
             
-        CollapsibleTreeDraw(parseTree, code, playback, lastPlayback.current, setHoverHighlights, editorRef, selectNewNode, () => {return currNode.current}, uncollapseLList, uncollapseRList)
+        CollapsibleTreeDraw(parseTree, code, state, lastPlayback.current, setHoverHighlights, editorRef, selectNewNode, () => {return currNode.current}, uncollapseLList, uncollapseRList)
         
         zoom.current.scaleTo(d3.select("svg#tree"), 1)
         zoom.current.translateTo(d3.select("svg#tree"), -50, 0, [0,0])
         d3.select("svg#tree").call(zoom.current);
         
-        lastPlayback.current = playback
+        lastPlayback.current = state
     }
-
-    
-    
 
     const unselectNode = () => {
         setSelected(false)
         setSelectedNode(null)
         currNode.current = null
-        // buildTree()
     }
 
     const gotoFirstTid = () => {
@@ -363,35 +156,25 @@ export default function Tree({precompiledTrees, prunedTrees, playback, setPlayba
         currNode.current = firstInstance
     }
 
-    const gotoPreviousTid = () => {
-        let prevTid = null 
-        if (currNode.current.dparent !== undefined && tid2Node[currNode.current.dparent] !== undefined) {
-            prevTid = tid2Node[currNode.current.dparent]
-        } else if (currNode.current.tparent !== undefined && tid2Node[currNode.current.tparent] !== undefined) {
-            prevTid = tid2Node[currNode.current.tparent]
+    // Previous/next follow the derived link before the temporal one, as before.
+    const gotoAdjacentTid = async (direction: "previous" | "next") => {
+        if (!selected || !currNode.current) return;
+        try {
+            const adjacent = (await treeSession.nodeHistory(currNode.current.id))[direction]
+            if (adjacent) {
+                setPlayback(adjacent.state);
+                currNode.current = adjacent;
+            }
+        } catch (error) {
+            console.error(`Failed to find the ${direction} instance:`, error)
         }
-        if (selected && prevTid !== null) {
-            setPlayback(prevTid.state);
-            currNode.current = prevTid;
-        } 
     }
+    const gotoPreviousTid = () => gotoAdjacentTid("previous")
+    const gotoNextTid = () => gotoAdjacentTid("next")
 
     const gotoInitialTid = () => {
         if (selected) setPlayback(selectedNode.state);
         currNode.current = selectedNode 
-    }
-
-    const gotoNextTid = () => {
-        let nextTid = null 
-        if (currNode.current.dchild !== undefined && tid2Node[currNode.current.dchild] !== undefined) {
-            nextTid = tid2Node[currNode.current.dchild]
-        } else if (currNode.current.tchild !== undefined && tid2Node[currNode.current.tchild] !== undefined) {
-            nextTid = tid2Node[currNode.current.tchild]
-        }
-        if (selected && nextTid !== null) {
-            setPlayback(nextTid.state);
-            currNode.current = nextTid;
-        } 
     }
 
     const gotoLastTid = () => {
@@ -404,13 +187,6 @@ export default function Tree({precompiledTrees, prunedTrees, playback, setPlayba
         <div className="h-full w-full relative">
             <div className="flex flex-col h-full w-full">
                 <div className="h-full w-full">
-                    {/* {
-                        !loading && precompiledTrees.length == 0 && 
-                        <div>
-                            <Button variant="text" onClick={() => {fetchTreeHandler(selectionDf)}}>Load Trees</Button>
-
-                        </div>
-                    } */}
                     { !fetchSuccess && 
                         <div>
                             <p>Server failed to build trees</p>
@@ -466,7 +242,7 @@ export default function Tree({precompiledTrees, prunedTrees, playback, setPlayba
                     <TreeSizeChart
                         treeSizes={treeSizes}
                         treeHeights={treeHeights}
-                        precompiledTrees={precompiledTrees}
+                        derivedStates={derivedStates}
                         playback={playback}
                     />           
                 </div>}
