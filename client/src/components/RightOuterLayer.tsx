@@ -25,19 +25,25 @@ const HOTKEYS: [string[], string][] = [
     [["Home"], "First event"],
     [["End"], "Last event"],
     [["Space"], "Play / pause"],
+    [["]"], "Replay faster"],
+    [["["], "Replay slower"],
     [["r"], "Next bridging tree"],
     [["e"], "Previous bridging tree"],
 ];
 
 type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "playback" | "setPlayback" | "codeStates" |
-    "fetchSuccess" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & { selectionDf: IDataFrame | undefined };
+    "fetchSuccess" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & {
+    selectionDf: IDataFrame | undefined;
+    /** Whether auto-replay is running (the table follows the current event while it is). */
+    playing: boolean;
+};
 
 /**
  * The tabbed panel (edit table, parse tree, code process chart) with its settings and hotkeys drawers.
  * Memoized: every prop is stable apart from `playback`, so hovering a tree node (which re-renders Data to update
  * the editor) doesn't re-render the panel.
  */
-export default memo(function RightOuterLayer({ treeSession, derivedStates, selectionDf, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef }: RightOuterLayerProps) {
+export default memo(function RightOuterLayer({ treeSession, derivedStates, selectionDf, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, playing }: RightOuterLayerProps) {
     const [tab, setTab] = useState<typeof TABS[number]["id"]>("table")
 
     // Settings
@@ -95,7 +101,7 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, selec
                         pruneAfter={pruneAfter}
                         autoCombine={autoCombine}
                     />}
-                {tab == "table" && <Table selectionDf={selectionDf} playback={playback} setPlayback={setPlayback} />}
+                {tab == "table" && <Table selectionDf={selectionDf} playback={playback} setPlayback={setPlayback} playing={playing} />}
                 {tab == "codeProcess" && <CodeProcess selectionDf={selectionDf} playback={playback} setPlayback={setPlayback} />}
             </div>
 

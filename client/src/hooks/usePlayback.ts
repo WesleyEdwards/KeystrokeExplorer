@@ -1,7 +1,47 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { IDataFrame } from "data-forge";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
+
+/**
+ * How auto-replay paces itself. "realtime" waits as long as the student did between edits, divided by
+ * `realtimeSpeed` (long pauses are capped); "fixed" steps at `fixedRate` events a second regardless of timestamps.
+ */
+export type PlaybackMode = "realtime" | "fixed";
+export type PlaybackSettings = { mode: PlaybackMode; realtimeSpeed: number; fixedRate: number };
+
+/** Speed-up factors for real timing, and events per second for a fixed rate; [ and ] step through them. */
+export const REALTIME_SPEEDS = [1, 2, 5, 10, 20, 50, 100];
+export const FIXED_RATES = [1, 2, 5, 10, 20, 30, 60];
+const DEFAULTS: PlaybackSettings = { mode: "realtime", realtimeSpeed: 10, fixedRate: 10 };
+const STORAGE_KEY = "keystroke-explorer.playback";
+/** In real timing, the longest wait between two events (ms), however long the student paused. */
+export const MAX_REALTIME_DELAY = 3000;
+
+function loadSettings(): PlaybackSettings {
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+        if (saved && (saved.mode == "realtime" || saved.mode == "fixed") &&
+            REALTIME_SPEEDS.includes(saved.realtimeSpeed) && FIXED_RATES.includes(saved.fixedRate)) return saved;
+    } catch { /* storage unavailable: use the defaults */ }
+    return DEFAULTS;
+}
+
+/**
+ * Each event's time in ms, or null if the log has no usable timestamps. Numbers are taken as milliseconds (as
+ * the SQLite converter writes them); ProgSnap2's ISO 8601 dates arrive as Dates (Papa's dynamicTyping converts
+ * them) or as strings.
+ */
+function eventTimes(selection: IDataFrame | undefined): number[] | null {
+    if (!selection) return null;
+    const times = selection.toArray().map(row => {
+        const t = row.ClientTimestamp;
+        if (typeof t == "number") return t;
+        if (t instanceof Date) return t.getTime();
+        return typeof t == "string" && t.trim() != "" ? Date.parse(t) : NaN;
+    });
+    return times.length > 1 && times.every(Number.isFinite) ? times : null;
+}
 
 /** Whether a key press belongs to a form control (or the editor) rather than to the page's hotkeys. */
 function isTypingTarget(e: KeyboardEvent) {
@@ -17,20 +57,38 @@ function isTypingTarget(e: KeyboardEvent) {
 
 /**
  * Stepping and auto-replay through a task's states, plus the hotkeys listed in the hotkeys drawer (bound to the
- * window, so they work without focusing anything first).
- * Replay runs at 10x the student's typing speed, between 60 steps a second and one step per `maxDelay` ms.
+ * window, so they work without focusing anything first). Replay is paced by `settings` (remembered in this
+ * browser), never faster than 60 steps a second; in real timing, no wait is longer than `MAX_REALTIME_DELAY`.
  */
-export function usePlayback({ playback, setPlayback, count, selection, maxDelay, derivedStates }: {
+export function usePlayback({ playback, setPlayback, count, selection, derivedStates }: {
     playback: number;
     setPlayback: (state: number) => void;
     count: number;
     selection: IDataFrame | undefined;
-    maxDelay: number;
     /** Enables jumping between bridging (derived) states with r / e. */
     derivedStates?: boolean[];
 }) {
     const [play, setPlay] = useState(false);
+    const [settings, setSettingsState] = useState(loadSettings);
     const last = Math.max(0, count - 1);
+
+    const times = useMemo(() => eventTimes(selection), [selection]);
+    const hasTimestamps = times != null;
+    // Without timestamps, real timing falls back to the fixed rate.
+    const mode: PlaybackMode = hasTimestamps ? settings.mode : "fixed";
+
+    const setSettings = (change: Partial<PlaybackSettings>) => {
+        const next = { ...settings, ...change };
+        setSettingsState(next);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* not remembered */ }
+    };
+
+    /** Moves the current mode's speed one preset up or down. */
+    const changeSpeed = (direction: 1 | -1) => {
+        const [presets, key] = mode == "realtime" ? [REALTIME_SPEEDS, "realtimeSpeed" as const] : [FIXED_RATES, "fixedRate" as const];
+        const i = presets.indexOf(settings[key]);
+        setSettings({ [key]: presets[clamp(i + direction, 0, presets.length - 1)] });
+    };
 
     const seek = (state: number) => setPlayback(clamp(state, 0, last));
     const step = (delta: number) => seek(playback + delta);
@@ -38,10 +96,12 @@ export function usePlayback({ playback, setPlayback, count, selection, maxDelay,
     useEffect(() => {
         if (!play || !selection) return;
         if (playback >= last) { setPlay(false); return; }
-        const gap = selection.at(playback + 1).ClientTimestamp - selection.at(playback).ClientTimestamp;
-        const id = setTimeout(() => setPlayback(playback + 1), clamp(gap / 10, 1000 / 60, maxDelay));
+        const delay = mode == "realtime" && times
+            ? clamp((times[playback + 1] - times[playback]) / settings.realtimeSpeed, 1000 / 60, MAX_REALTIME_DELAY)
+            : 1000 / settings.fixedRate;
+        const id = setTimeout(() => setPlayback(playback + 1), delay);
         return () => clearTimeout(id);
-    }, [play, playback, last, selection]);
+    }, [play, playback, last, selection, times, mode, settings]);
 
     // A new task stops playback.
     useEffect(() => setPlay(false), [selection]);
@@ -72,6 +132,8 @@ export function usePlayback({ playback, setPlayback, count, selection, maxDelay,
             case " ": togglePlay(); break;
             case "r": if (!derivedStates) return; jumpToDerived(1); break;
             case "e": if (!derivedStates) return; jumpToDerived(-1); break;
+            case "]": changeSpeed(1); break;
+            case "[": changeSpeed(-1); break;
             default: return;
         }
         e.preventDefault(); // e.g. space scrolling the page
@@ -86,5 +148,5 @@ export function usePlayback({ playback, setPlayback, count, selection, maxDelay,
         return () => window.removeEventListener("keydown", listener);
     }, []);
 
-    return { play, togglePlay, step, seek, last };
+    return { play, togglePlay, step, seek, last, settings, setSettings, mode, hasTimestamps };
 }

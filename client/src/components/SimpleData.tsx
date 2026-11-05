@@ -18,7 +18,7 @@ export default function SimpleData() {
 
     const data = useTaskSelection(() => setPlayback(0));
     const controls = usePlayback({
-        playback, setPlayback, count: data.codeStates.length, selection: data.selection, maxDelay: 4000,
+        playback, setPlayback, count: data.codeStates.length, selection: data.selection,
     });
     const started = data.codeStates.length > 0 || (data.loading && data.fileNames.length > 0);
 

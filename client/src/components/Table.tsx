@@ -1,5 +1,5 @@
 import { IDataFrame } from "data-forge";
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useContainerDimensions } from "../utils/windowDimensions";
 
 const COLUMNS = ["EventID", "EventType", "SourceLocation", "InsertText", "DeleteText", "ClientTimestamp", "X-Compilable", "X-Metadata"];
@@ -7,17 +7,21 @@ const COLUMNS = ["EventID", "EventType", "SourceLocation", "InsertText", "Delete
 const TEXT_COLUMNS = new Set(["InsertText", "DeleteText"]);
 const ROW_HEIGHT = 30;
 const HEADER_HEIGHT = 34;
+/** Rows rendered beyond each edge of the view, so fast scrolling doesn't show gaps. */
+const OVERSCAN = 10;
 
 const visible = (text: string) => text.replace(/\n/g, "↵").replace(/\t/g, "⇥").replace(/ /g, "·");
 
 /**
- * The edit log around the current event: as many rows as fit, centred on it where possible. Clicking a row jumps
- * to that event.
+ * The whole edit log, freely scrollable; only the rows in view are rendered. The current event snaps to the
+ * middle when playback starts and stays there while playing. When paused, stepping only scrolls if the current
+ * event has left the view. Clicking a row jumps to that event.
  */
-export default function Table({ selectionDf, playback, setPlayback }: {
+export default function Table({ selectionDf, playback, setPlayback, playing }: {
     selectionDf: IDataFrame | undefined;
     playback: number;
     setPlayback: (state: number) => void;
+    playing: boolean;
 }) {
     const rows = useMemo(() => selectionDf?.toArray() ?? [], [selectionDf]);
     const columns = useMemo(() => {
@@ -25,41 +29,69 @@ export default function Table({ selectionDf, playback, setPlayback }: {
         return COLUMNS.filter(c => present.has(c));
     }, [selectionDf]);
 
-    const container = useRef<HTMLDivElement>(null);
-    const { height } = useContainerDimensions(container);
-    const fit = Math.max(5, Math.floor((height - HEADER_HEIGHT) / ROW_HEIGHT));
-    const start = Math.max(0, Math.min(playback - Math.floor(fit / 2), rows.length - fit));
-    const shown = rows.slice(start, start + fit);
+    const scroller = useRef<HTMLDivElement>(null);
+    const { height } = useContainerDimensions(scroller);
+    const bodyHeight = Math.max(0, height - HEADER_HEIGHT);
+    const [scrollTop, setScrollTop] = useState(0);
+
+    /** Whether row i is entirely inside the view (below the sticky header) at scroll position `top`. */
+    const inView = (i: number, top: number) => i * ROW_HEIGHT >= top && (i + 1) * ROW_HEIGHT <= top + bodyHeight;
+    const centre = (i: number) => {
+        const el = scroller.current;
+        if (el) el.scrollTop = i * ROW_HEIGHT - (bodyHeight - ROW_HEIGHT) / 2; // the browser clamps to the ends
+    };
+
+    // Before paint, so a step never shows a frame with the current row out of view.
+    useLayoutEffect(() => {
+        const el = scroller.current;
+        if (!el || bodyHeight == 0) return;
+        if (playing || !inView(playback, el.scrollTop)) centre(playback);
+    }, [playback, playing, rows, bodyHeight]);
+
+    const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+    const last = Math.min(rows.length, Math.ceil((scrollTop + bodyHeight) / ROW_HEIGHT) + OVERSCAN);
+    const lostCurrent = rows.length > 0 && bodyHeight > 0 && !inView(playback, scrollTop);
 
     return (
-        <div ref={container} className="h-full w-full overflow-hidden">
-            <table className="w-full table-fixed border-collapse text-left text-sm">
-                <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50" style={{ height: HEADER_HEIGHT }}>
-                        <th className="w-12 px-3 text-xs font-semibold text-slate-500">#</th>
-                        {columns.map(c => <th key={c} className="truncate px-3 text-xs font-semibold text-slate-500" title={c}>{c}</th>)}
-                    </tr>
-                </thead>
-                <tbody>
-                    {shown.map((row, k) => {
-                        const i = start + k;
-                        const current = i == playback;
-                        return (
-                            <tr key={i} onClick={() => setPlayback(i)} style={{ height: ROW_HEIGHT }}
-                                className={`cursor-pointer border-b border-slate-100 ${current ? "bg-blue-50 shadow-[inset_3px_0_0_rgb(37,99,235)]" : "hover:bg-slate-50"}`}>
-                                <td className={`px-3 tabular-nums ${current ? "font-semibold text-blue-700" : "text-slate-400"}`}>{i}</td>
-                                {columns.map(c => <Cell key={c} column={c} value={row[c]} />)}
-                            </tr>
-                        );
-                    })}
-                </tbody>
-            </table>
+        <div className="relative h-full w-full">
+            <div ref={scroller} className="h-full w-full overflow-y-auto" onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
+                <table className="w-full table-fixed border-collapse text-left text-sm">
+                    <thead>
+                        <tr style={{ height: HEADER_HEIGHT }}>
+                            <th className="sticky top-0 z-10 w-12 border-b border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-500">#</th>
+                            {columns.map(c =>
+                                <th key={c} className="sticky top-0 z-10 truncate border-b border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-500" title={c}>{c}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {first > 0 && <tr aria-hidden style={{ height: first * ROW_HEIGHT }} />}
+                        {rows.slice(first, last).map((row, k) => {
+                            const i = first + k;
+                            const current = i == playback;
+                            return (
+                                <tr key={i} onClick={() => setPlayback(i)} style={{ height: ROW_HEIGHT }}
+                                    className={`cursor-pointer border-b border-slate-100 ${current ? "bg-blue-50 shadow-[inset_3px_0_0_rgb(37,99,235)]" : "hover:bg-slate-50"}`}>
+                                    <td className={`px-3 tabular-nums ${current ? "font-semibold text-blue-700" : "text-slate-400"}`}>{i}</td>
+                                    {columns.map(c => <Cell key={c} column={c} value={row[c]} />)}
+                                </tr>
+                            );
+                        })}
+                        {last < rows.length && <tr aria-hidden style={{ height: (rows.length - last) * ROW_HEIGHT }} />}
+                    </tbody>
+                </table>
+            </div>
+            {lostCurrent &&
+                <button type="button" onClick={() => centre(playback)}
+                    className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 shadow-md transition hover:bg-blue-50">
+                    {playback * ROW_HEIGHT < scrollTop ? "↑" : "↓"} Jump to current event ({playback})
+                </button>}
         </div>
     )
 }
 
 function Cell({ column, value }: { column: string; value: unknown }) {
-    const text = value == null ? "" : String(value);
+    // Papa's dynamicTyping turns ISO timestamps into Dates; show them as written.
+    const text = value == null ? "" : value instanceof Date ? value.toISOString() : String(value);
     if (TEXT_COLUMNS.has(column)) {
         const color = column == "InsertText" ? "text-green-700" : "text-red-700";
         return <td className={`truncate px-3 font-mono text-xs ${color}`} title={text}>{visible(text)}</td>;

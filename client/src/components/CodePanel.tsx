@@ -44,8 +44,7 @@ export default function CodePanel({ fileName, codeStates, edits, playback, hover
             <div className="min-h-0 flex-1">
                 <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} />
             </div>
-            <PlaybackBar playback={playback} last={controls.last} play={controls.play} togglePlay={controls.togglePlay}
-                step={controls.step} seek={controls.seek} disabled={codeStates.length == 0} />
+            <PlaybackBar playback={playback} controls={controls} disabled={codeStates.length == 0} />
         </section>
     );
 }

@@ -76,7 +76,7 @@ export default function Data() {
     const derivedStates = useMemo(() => states.map(s => s.derived), [states]);
 
     const controls = usePlayback({
-        playback, setPlayback, count: data.codeStates.length, selection: data.selection, maxDelay: 5000, derivedStates,
+        playback, setPlayback, count: data.codeStates.length, selection: data.selection, derivedStates,
     });
 
     // Before the first load there's nothing to show but the upload prompt. Reloading keeps the panels (and their
@@ -113,6 +113,7 @@ export default function Data() {
                         treeHeights={treeHeights}
                         setHoverHighlights={setHoverHighlights}
                         editorRef={editorRef}
+                        playing={controls.play}
                     />
                 </main>}
         </DropTarget>
