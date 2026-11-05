@@ -2,13 +2,14 @@ import { memo, useState } from "react"
 import type { ReactNode } from "react"
 import Drawer from '@mui/material/Drawer';
 import Box from '@mui/material/Box';
-import SettingsIcon from '@mui/icons-material/Settings';
-import InfoIcon from '@mui/icons-material/Info';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import TuneIcon from '@mui/icons-material/Tune';
+import KeyboardIcon from '@mui/icons-material/Keyboard';
+import CloseIcon from '@mui/icons-material/Close';
 import { IDataFrame } from "data-forge";
 import Tree, { TreeProps } from "./Tree";
 import Table from "./Table";
 import CodeProcess from "./CodeProcess";
+import { IconButton } from "./PlaybackBar";
 
 const TABS = [
     { id: "table", label: "Table" },
@@ -16,14 +17,16 @@ const TABS = [
     { id: "codeProcess", label: "Code Process" },
 ] as const;
 
-const HOTKEYS = [
-    ["f / ⇨", "move forward one event"],
-    ["d / ⇦", "move backward one event"],
-    ["F", "move forward 10 events"],
-    ["D", "move backward 10 events"],
-    ["r", "jump to the next bridging tree"],
-    ["e", "jump to the previous bridging tree"],
-    ["space", "play / pause the replay"],
+const HOTKEYS: [string[], string][] = [
+    [["f", "→"], "Next event"],
+    [["d", "←"], "Previous event"],
+    [["F"], "Forward 10 events"],
+    [["D"], "Back 10 events"],
+    [["Home"], "First event"],
+    [["End"], "Last event"],
+    [["Space"], "Play / pause"],
+    [["r"], "Next bridging tree"],
+    [["e"], "Previous bridging tree"],
 ];
 
 type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "playback" | "setPlayback" | "codeStates" |
@@ -55,94 +58,100 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, selec
     }
 
     return (
-        <div className="flex flex-col h-full w-full space-y-6">
-            <div className="w-full text-sm font-medium text-center text-gray-500 border-b border-gray-200 border-b-2">
-                <div className="flex flex-row items-center w-full">
-                    <ul className="flex flex-wrap items-center w-full -mb-px">
-                        {TABS.map(({ id, label }) =>
-                            <li key={id} className="mr-2">
-                                <a className={`inline-block p-4 border-b-2 rounded-t-lg cursor-pointer ${tab === id ?
-                                    'text-blue-600 border-blue-600 active' :
-                                    'border-transparent hover:text-gray-600 hover:border-gray-300'}`}
-                                    onClick={() => setTab(id)}>
-                                    {label}
-                                </a>
-                            </li>)}
-                    </ul>
-                    <InfoIcon className="justify-self-end m-3 cursor-pointer" onClick={() => setInfoOpen(true)} />
-                    <SettingsIcon className="justify-self-end m-3 cursor-pointer" onClick={() => setSettingsOpen(true)} />
+        <section className="flex min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex h-11 items-center gap-2 border-b border-slate-200 px-2">
+                <div role="tablist" className="flex gap-1 rounded-lg bg-slate-100 p-0.5">
+                    {TABS.map(({ id, label }) =>
+                        <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                            className={`rounded-md px-3 py-1 text-sm font-medium transition ${tab === id
+                                ? "bg-white text-slate-900 shadow-sm"
+                                : "text-slate-500 hover:text-slate-800"}`}>
+                            {label}
+                        </button>)}
+                </div>
+                <div className="ml-auto flex items-center">
+                    <IconButton title="Keyboard shortcuts" onClick={() => setInfoOpen(true)}><KeyboardIcon fontSize="small" /></IconButton>
+                    <IconButton title="Tree settings" onClick={() => setSettingsOpen(true)}><TuneIcon fontSize="small" /></IconButton>
                 </div>
             </div>
-            <div className="flex-1 h-full border-2">
-                <div className="h-full">
-                    {tab == "tree" &&
-                        <Tree
-                            treeSession={treeSession}
-                            derivedStates={derivedStates}
-                            playback={playback}
-                            setPlayback={setPlayback}
-                            codeStates={codeStates}
-                            fetchSuccess={fetchSuccess}
-                            treeSizes={treeSizes}
-                            treeHeights={treeHeights}
-                            setHoverHighlights={setHoverHighlights}
-                            editorRef={editorRef}
-                            showPruned={showPruned}
-                            showDerived={showDerived}
-                            showChart={showChart}
-                            autoPrune={autoPrune}
-                            pruneBefore={pruneBefore}
-                            pruneAfter={pruneAfter}
-                            autoCombine={autoCombine}
-                        />}
-                    {tab == "table" && <Table selectionDf={selectionDf} playback={playback} />}
-                    {tab == "codeProcess" && <CodeProcess selectionDf={selectionDf} playback={playback} />}
-                </div>
+            <div className="relative min-h-0 flex-1">
+                {tab == "tree" &&
+                    <Tree
+                        treeSession={treeSession}
+                        derivedStates={derivedStates}
+                        playback={playback}
+                        setPlayback={setPlayback}
+                        codeStates={codeStates}
+                        fetchSuccess={fetchSuccess}
+                        treeSizes={treeSizes}
+                        treeHeights={treeHeights}
+                        setHoverHighlights={setHoverHighlights}
+                        editorRef={editorRef}
+                        showPruned={showPruned}
+                        showDerived={showDerived}
+                        showChart={showChart}
+                        autoPrune={autoPrune}
+                        pruneBefore={pruneBefore}
+                        pruneAfter={pruneAfter}
+                        autoCombine={autoCombine}
+                    />}
+                {tab == "table" && <Table selectionDf={selectionDf} playback={playback} setPlayback={setPlayback} />}
+                {tab == "codeProcess" && <CodeProcess selectionDf={selectionDf} playback={playback} setPlayback={setPlayback} />}
             </div>
 
             <Drawer open={settingsOpen} anchor="right" onClose={() => setSettingsOpen(false)}>
-                <DrawerPanel title="Settings" onClose={() => setSettingsOpen(false)}>
-                    <p className="text-2xl">Trees</p>
-                    <ul>
-                        <Checkbox id="prunedCheckbox" label="Show Pruned Trees" checked={showPruned} onChange={() => setShowPruned(!showPruned)} />
-                        <Checkbox id="derivedCheckbox" label="Show Bridging Trees" checked={showDerived} onChange={() => setShowDerived(!showDerived)} />
-                        <Checkbox id="chartCheckbox" label="Show Chart" checked={showChart} onChange={() => setShowChart(!showChart)} />
-                    </ul>
-                    <p className="text-2xl">Tree Pruning</p>
-                    <ul>
-                        <Checkbox id="autoPruneCheckbox" label="Auto Prune Subtrees" checked={autoPrune} onChange={toggleAutoPrune} />
-                        <li>
-                            <input type="number" id="pruneBeforeInput" min="0" max="200" value={pruneBefore} onChange={e => setPruneBefore(e.target.value)} />
-                            <label htmlFor="pruneBeforeInput">check prev states</label>
-                        </li>
-                        <li>
-                            <input type="number" id="pruneAfterInput" min="0" max="200" value={pruneAfter} onChange={e => setPruneAfter(e.target.value)} />
-                            <label htmlFor="pruneAfterInput">check next states</label>
-                        </li>
-                        <Checkbox id="autoCombSiblings" label="Combine Pruned Siblings" checked={autoCombine} disabled={!autoPrune} onChange={() => setAutoCombine(!autoCombine)} />
-                    </ul>
+                <DrawerPanel title="Tree settings" onClose={() => setSettingsOpen(false)}>
+                    <SettingsGroup title="Show">
+                        <Checkbox id="prunedCheckbox" label="Pruned trees" checked={showPruned} onChange={() => setShowPruned(!showPruned)} />
+                        <Checkbox id="derivedCheckbox" label="Bridging trees" checked={showDerived} onChange={() => setShowDerived(!showDerived)} />
+                        <Checkbox id="chartCheckbox" label="Tree size chart" checked={showChart} onChange={() => setShowChart(!showChart)} />
+                    </SettingsGroup>
+                    <SettingsGroup title="Pruning">
+                        <Checkbox id="autoPruneCheckbox" label="Auto-prune unchanged subtrees" checked={autoPrune} onChange={toggleAutoPrune} />
+                        <NumberField id="pruneBeforeInput" label="States to check before" value={pruneBefore} onChange={setPruneBefore} disabled={!autoPrune} />
+                        <NumberField id="pruneAfterInput" label="States to check after" value={pruneAfter} onChange={setPruneAfter} disabled={!autoPrune} />
+                        <Checkbox id="autoCombSiblings" label="Combine pruned siblings" checked={autoCombine} disabled={!autoPrune} onChange={() => setAutoCombine(!autoCombine)} />
+                    </SettingsGroup>
                 </DrawerPanel>
             </Drawer>
             <Drawer open={infoOpen} anchor="right" onClose={() => setInfoOpen(false)}>
-                <DrawerPanel title="Hotkeys" onClose={() => setInfoOpen(false)}>
-                    <ul>
-                        {HOTKEYS.map(([key, action]) => <li key={key}>{key} - {action}</li>)}
-                    </ul>
+                <DrawerPanel title="Keyboard shortcuts" onClose={() => setInfoOpen(false)}>
+                    <table className="w-full text-sm">
+                        <tbody>
+                            {HOTKEYS.map(([keys, action]) =>
+                                <tr key={action} className="border-b border-slate-100 last:border-0">
+                                    <td className="py-2 pr-3 text-slate-700">{action}</td>
+                                    <td className="py-2 text-right">
+                                        {keys.map(key => <kbd key={key} className="ml-1 inline-block min-w-[1.5rem] rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-center font-mono text-xs text-slate-700 shadow-[0_1px_0_rgb(203,213,225)]">{key}</kbd>)}
+                                    </td>
+                                </tr>)}
+                        </tbody>
+                    </table>
+                    <p className="mt-4 text-xs text-slate-500">Shortcuts work anywhere on the page, except while a dropdown or text field has focus.</p>
                 </DrawerPanel>
             </Drawer>
-        </div>
+        </section>
     )
 })
 
 function DrawerPanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
     return (
-        <Box sx={{ width: 250 }} role="presentation">
-            <div className="flex flex-row">
-                <ChevronRightIcon className="m-3 cursor-pointer" onClick={onClose} />
-                <p className="text-4xl justify-center self-center">{title}</p>
+        <Box sx={{ width: 320 }} role="presentation" className="flex h-full flex-col text-slate-800">
+            <div className="flex h-14 items-center justify-between border-b border-slate-200 px-5">
+                <h2 className="text-base font-semibold">{title}</h2>
+                <IconButton title="Close" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
             </div>
-            <div className="pl-3">{children}</div>
+            <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         </Box>
+    )
+}
+
+function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <fieldset className="mb-6">
+            <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</legend>
+            <div className="space-y-2.5">{children}</div>
+        </fieldset>
     )
 }
 
@@ -150,9 +159,22 @@ function Checkbox({ id, label, checked, onChange, disabled = false }: {
     id: string; label: string; checked: boolean; onChange: () => void; disabled?: boolean;
 }) {
     return (
-        <li>
-            <input type="checkbox" id={id} checked={checked} disabled={disabled} onChange={onChange} />
-            <label htmlFor={id}>{label}</label>
-        </li>
+        <label htmlFor={id} className={`flex items-center gap-2.5 text-sm ${disabled ? "text-slate-400" : "cursor-pointer text-slate-700"}`}>
+            <input type="checkbox" id={id} checked={checked} disabled={disabled} onChange={onChange}
+                className="h-4 w-4 rounded border-slate-300 accent-blue-600" />
+            {label}
+        </label>
+    )
+}
+
+function NumberField({ id, label, value, onChange, disabled }: {
+    id: string; label: string; value: string; onChange: (value: string) => void; disabled: boolean;
+}) {
+    return (
+        <label htmlFor={id} className={`flex items-center justify-between gap-3 text-sm ${disabled ? "text-slate-400" : "text-slate-700"}`}>
+            {label}
+            <input type="number" id={id} min="0" max="200" value={value} disabled={disabled} onChange={e => onChange(e.target.value)}
+                className="w-20 rounded-md border border-slate-300 px-2 py-1 text-right tabular-nums focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50" />
+        </label>
     )
 }

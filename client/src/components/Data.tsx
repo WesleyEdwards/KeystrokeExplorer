@@ -2,10 +2,11 @@ import { useMemo, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 import { IDataFrame } from "data-forge";
 
-import LeftHeader from "./LeftHeader";
+import TopBar from "./TopBar";
 import RightOuterLayer from "./RightOuterLayer";
-import Code from "./Code";
+import CodePanel from "./CodePanel";
 import Spinner from "./Spinner";
+import { DropTarget, EmptyState } from "./DropZone";
 import { buildTrees, BuildTreesRequest, TreeSessionClient } from "../utils/treeApi";
 import { CodeHighlight } from "../utils/types";
 import { useTaskSelection } from "../hooks/useTaskSelection";
@@ -74,40 +75,46 @@ export default function Data() {
     const treeHeights = useMemo(() => states.map(s => s.height), [states]);
     const derivedStates = useMemo(() => states.map(s => s.derived), [states]);
 
-    const { handleKeyDown } = usePlayback({
+    const controls = usePlayback({
         playback, setPlayback, count: data.codeStates.length, selection: data.selection, maxDelay: 5000, derivedStates,
     });
 
-    return (
-        <div className="flex w-full h-screen space-x-4 absolute left-0 top-0" onKeyDown={handleKeyDown} tabIndex={0}>
-            {data.loading &&
-                <Spinner caption={data.estimatedLoadTime != null ? `Estimated Load: ${data.estimatedLoadTime} seconds` : undefined} />}
+    // Before the first load there's nothing to show but the upload prompt. Reloading keeps the panels (and their
+    // settings) mounted under the spinner.
+    const started = data.codeStates.length > 0 || (data.loading && data.fileNames.length > 0);
 
-            <div className="flex flex-col p-8 h-full md:block w-[40vw] 3xl:max-w-[700px]">
-                <LeftHeader data={data} playback={playback} onPlaybackChange={setPlayback} />
-                <Code
-                    codeStates={data.codeStates}
-                    playback={playback}
-                    edits={data.edits}
-                    hoverHighlights={hoverHighlights}
-                    editorRef={editorRef}
-                />
-            </div>
-            <div className="3xl:flex w-full items-start p-4 pr-8 pl-0 h-screen flex-wrap">
-                <RightOuterLayer
-                    treeSession={treeSession}
-                    derivedStates={derivedStates}
-                    selectionDf={data.selection}
-                    playback={playback}
-                    setPlayback={setPlayback}
-                    codeStates={data.codeStates}
-                    fetchSuccess={fetchSuccess}
-                    treeSizes={treeSizes}
-                    treeHeights={treeHeights}
-                    setHoverHighlights={setHoverHighlights}
-                    editorRef={editorRef}
-                />
-            </div>
-        </div>
+    return (
+        <DropTarget onFiles={data.loadFiles}>
+            <TopBar data={data} />
+            {data.loading &&
+                <Spinner caption={data.estimatedLoadTime != null ? `Loading logs (about ${data.estimatedLoadTime} s)…` : "Loading logs…"} />}
+
+            {!started
+                ? <EmptyState onFiles={data.loadFiles} error={data.loadError} />
+                : <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto p-4 lg:grid-cols-[minmax(24rem,2fr)_3fr] lg:overflow-hidden">
+                    <CodePanel
+                        fileName={data.task}
+                        codeStates={data.codeStates}
+                        edits={data.edits}
+                        playback={playback}
+                        hoverHighlights={hoverHighlights}
+                        editorRef={editorRef}
+                        controls={controls}
+                    />
+                    <RightOuterLayer
+                        treeSession={treeSession}
+                        derivedStates={derivedStates}
+                        selectionDf={data.selection}
+                        playback={playback}
+                        setPlayback={setPlayback}
+                        codeStates={data.codeStates}
+                        fetchSuccess={fetchSuccess}
+                        treeSizes={treeSizes}
+                        treeHeights={treeHeights}
+                        setHoverHighlights={setHoverHighlights}
+                        editorRef={editorRef}
+                    />
+                </main>}
+        </DropTarget>
     );
 }

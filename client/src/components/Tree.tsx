@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { MutableRefObject } from "react"
+import type { MutableRefObject, ReactNode } from "react"
 import * as d3 from "d3";
 import type { editor } from "monaco-editor";
 import CloseIcon from '@mui/icons-material/Close';
+import FirstPageIcon from '@mui/icons-material/FirstPage';
+import LastPageIcon from '@mui/icons-material/LastPage';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import MyLocationIcon from '@mui/icons-material/MyLocation';
+import { IconButton } from "./PlaybackBar";
 import '../css/tree.css'
 import mapNodeNames from "../utils/mapNodeNames"
 import { Node } from "../utils/Node";
@@ -41,6 +47,8 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
     const loading = !treeSession && fetchSuccess && codeStates.length > 0
 
     const [selection, setSelection] = useState<Selection | null>(null)
+    // Why the current state has no tree on screen, if it doesn't.
+    const [blankReason, setBlankReason] = useState<string | null>(null)
     // The selected node's instance in the state on screen (followed as playback moves); read by the drawing code.
     const currNode = useRef<NodeInfo | null>(null)
 
@@ -144,6 +152,10 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
             (tree.name == "EMPTY" && tree.children.length == 0) ||
             tree.name == "UNCOMPILABLE" ||
             (!showDerived && tree.derived)
+        setBlankReason(tree == null || tree.name == "UNCOMPILABLE" ? "This state has no parse tree: the code doesn't compile here."
+            : tree.name == "EMPTY" && tree.children.length == 0 ? "The file is empty in this state."
+            : !showDerived && tree.derived ? "This is a bridging tree, which is hidden (see tree settings)."
+            : null)
         if (!nothingToDraw) {
             CollapsibleTreeDraw({
                 tree,
@@ -181,51 +193,64 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
         }
     }
 
-    const navLink = "font-medium text-blue-600 hover:underline cursor-pointer"
-
     return (
-        <div className="h-full w-full relative">
-            <div className="flex flex-col h-full w-full">
-                <div className="h-full w-full">
-                    {!fetchSuccess && <p>Server failed to build trees</p>}
-                    {loading && <Spinner caption="Loading..." top="top-32" captionTop="top-8" />}
+        <div className="flex h-full w-full flex-col">
+            <div className="relative min-h-0 flex-1">
+                {!fetchSuccess &&
+                    <Notice title="Couldn't build parse trees">
+                        The tree server didn't respond. Check that it's running (<code className="font-mono">./gradlew run</code> in <code className="font-mono">server/</code>)
+                        and reload the log.
+                    </Notice>}
+                {loading && <Spinner caption="Building parse trees…" />}
+                {fetchSuccess && !loading && blankReason && <Notice>{blankReason}</Notice>}
 
-                    <div className="w-full h-full">
-                        {selection &&
-                            <div className="border-solid border-2 border-gray-400 rounded-sm p-2 absolute min-w-[10rem]">
-                                <div className="flex flex-row">
-                                    <div className="ml-5 flex-initial w-full font-semibold text-lg">
-                                        {selection.label.length > 15 ? selection.label.substring(0, 15) + "..." : selection.label}
-                                    </div>
-                                    <CloseIcon fontSize="small" color="error" className="justify-self-end m-1 cursor-pointer" onClick={unselectNode} />
-                                </div>
-                                <div className="w-full"> (start,end): ({selection.node.startIndex},{selection.node.startIndex + selection.node.length - 1}) </div>
-                                <div className="w-full"> tid: {selection.node.id} </div>
-                                <div className="w-full"> first state: {selection.first.state} </div>
-                                <div className="w-full"> last state: {selection.last.state} </div>
-                                <div className="w-full flex justify-between">
-                                    <span title="First instance" onClick={() => goTo(selection.first)} className={navLink}> ⭰ </span>
-                                    <span title="Previous instance" onClick={() => goToAdjacent("previous")} className={navLink}> ⭠ </span>
-                                    <span title="Where it was selected" onClick={() => goTo(selection.node)} className={navLink}> ● </span>
-                                    <span title="Next instance" onClick={() => goToAdjacent("next")} className={navLink}> ⭢ </span>
-                                    <span title="Last instance" onClick={() => goTo(selection.last)} className={navLink}> ⭲ </span>
-                                </div>
-                            </div>}
-                        <svg id="tree" className="w-full h-full">
-                            <g id="links" className="w-full h-full"></g>
-                            <g id="nodes" className="w-full h-full"></g>
-                        </svg>
-                    </div>
-                </div>
-                {showChart &&
-                    <div className="h-min">
-                        <TreeSizeChart
-                            treeSizes={treeSizes}
-                            treeHeights={treeHeights}
-                            derivedStates={derivedStates}
-                            playback={playback}
-                        />
+                {selection &&
+                    <div className="absolute left-3 top-3 z-10 w-56 rounded-lg border border-slate-200 bg-white/95 text-sm shadow-md backdrop-blur">
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 pl-3 pr-1">
+                            <span className="truncate font-mono font-semibold text-purple-700" title={selection.label}>{selection.label}</span>
+                            <IconButton title="Deselect" onClick={unselectNode}><CloseIcon fontSize="small" /></IconButton>
+                        </div>
+                        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-3 py-2 text-xs">
+                            <dt className="text-slate-500">Characters</dt>
+                            <dd className="tabular-nums">{selection.node.startIndex}–{selection.node.startIndex + selection.node.length - 1}</dd>
+                            <dt className="text-slate-500">Node id</dt>
+                            <dd className="tabular-nums">{selection.node.id}</dd>
+                            <dt className="text-slate-500">Lifetime</dt>
+                            <dd className="tabular-nums">events {selection.first.state}–{selection.last.state}</dd>
+                        </dl>
+                        <div className="flex justify-between border-t border-slate-100 px-1 py-1">
+                            <IconButton title="First instance" onClick={() => goTo(selection.first)}><FirstPageIcon fontSize="small" /></IconButton>
+                            <IconButton title="Previous instance" onClick={() => goToAdjacent("previous")}><ChevronLeftIcon fontSize="small" /></IconButton>
+                            <IconButton title="Where it was selected" onClick={() => goTo(selection.node)}><MyLocationIcon fontSize="small" /></IconButton>
+                            <IconButton title="Next instance" onClick={() => goToAdjacent("next")}><ChevronRightIcon fontSize="small" /></IconButton>
+                            <IconButton title="Last instance" onClick={() => goTo(selection.last)}><LastPageIcon fontSize="small" /></IconButton>
+                        </div>
                     </div>}
+                <svg id="tree" className="h-full w-full">
+                    <g id="links"></g>
+                    <g id="nodes"></g>
+                </svg>
+            </div>
+            {showChart &&
+                <div className="h-56 border-t border-slate-200">
+                    <TreeSizeChart
+                        treeSizes={treeSizes}
+                        treeHeights={treeHeights}
+                        derivedStates={derivedStates}
+                        playback={playback}
+                    />
+                </div>}
+        </div>
+    )
+}
+
+/** A short message centred over the tree area. */
+function Notice({ title, children }: { title?: string; children: ReactNode }) {
+    return (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+            <div className="max-w-sm text-center text-sm text-slate-500">
+                {title && <p className="mb-1 font-medium text-slate-800">{title}</p>}
+                <p>{children}</p>
             </div>
         </div>
     )

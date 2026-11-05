@@ -1,61 +1,72 @@
-import { IDataFrame, Series } from "data-forge";
-import React, { useEffect, useState } from "react"
+import { IDataFrame } from "data-forge";
+import { useMemo, useRef } from "react";
+import { useContainerDimensions } from "../utils/windowDimensions";
 
-export default function Table({selectionDf, playback}: {selectionDf: IDataFrame | undefined, playback: number}) {
-    const [selectionArray, setSelectionArray] = useState<Record<string, any>[]>();
-    const [rowIdx, setRowIdx] = useState(0);
-    const [startIdx, setStartIdx] = useState(0);
-    const [endIdx, setEndIdx] = useState(1);
+const COLUMNS = ["EventID", "EventType", "SourceLocation", "InsertText", "DeleteText", "ClientTimestamp", "X-Compilable", "X-Metadata"];
+/** Edit text columns, shown in monospace with whitespace made visible. */
+const TEXT_COLUMNS = new Set(["InsertText", "DeleteText"]);
+const ROW_HEIGHT = 30;
+const HEADER_HEIGHT = 34;
 
-    const includeColumns = [
-        "EventID", "EventType", "SourceLocation", //"EditType", 
-        "InsertText", "DeleteText", "ClientTimestamp","X-Compilable", "X-Metadata"
-    ]
+const visible = (text: string) => text.replace(/\n/g, "↵").replace(/\t/g, "⇥").replace(/ /g, "·");
 
-    useEffect(() => {
-        if (selectionDf == null) return;
-        const tempDf = selectionDf.withSeries("FileIndex", new Series([...Array(selectionDf.count()).keys()]))
-        setSelectionArray(tempDf.toArray())
-    }, [selectionDf])
+/**
+ * The edit log around the current event: as many rows as fit, centred on it where possible. Clicking a row jumps
+ * to that event.
+ */
+export default function Table({ selectionDf, playback, setPlayback }: {
+    selectionDf: IDataFrame | undefined;
+    playback: number;
+    setPlayback: (state: number) => void;
+}) {
+    const rows = useMemo(() => selectionDf?.toArray() ?? [], [selectionDf]);
+    const columns = useMemo(() => {
+        const present = new Set(selectionDf?.getColumnNames() ?? []);
+        return COLUMNS.filter(c => present.has(c));
+    }, [selectionDf]);
 
-    useEffect(() => {
-        if (selectionArray) {
-            const rowsOutside = 5
-            if (playback < rowsOutside) {
-                setStartIdx(0)
-                setEndIdx(Math.min(2*rowsOutside+1 , selectionArray.length))
-            } else if (playback > selectionArray.length - rowsOutside - 1) {
-                setStartIdx(Math.max(0, selectionArray.length - (2*rowsOutside+1)))
-                setEndIdx(selectionArray.length)
-            } else {
-                setStartIdx(playback as number - rowsOutside);
-                setEndIdx(playback as number + rowsOutside + 1)
-            }
-        }
-    }, [playback, selectionArray])
-
-    const shorten = (text: string) => {
-        if (text && text.length > 10) {
-            return text.slice(0, 10) + "..."
-        }
-        return text
-    }
+    const container = useRef<HTMLDivElement>(null);
+    const { height } = useContainerDimensions(container);
+    const fit = Math.max(5, Math.floor((height - HEADER_HEIGHT) / ROW_HEIGHT));
+    const start = Math.max(0, Math.min(playback - Math.floor(fit / 2), rows.length - fit));
+    const shown = rows.slice(start, start + fit);
 
     return (
-        <div className="w-full h-full">
-            <table className="w-full text-sm table-fixed">
-                <thead className="font-bold">
-                    <tr>
-                        {includeColumns.map(colName => <td key={colName}>{colName}</td>)}
+        <div ref={container} className="h-full w-full overflow-hidden">
+            <table className="w-full table-fixed border-collapse text-left text-sm">
+                <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50" style={{ height: HEADER_HEIGHT }}>
+                        <th className="w-12 px-3 text-xs font-semibold text-slate-500">#</th>
+                        {columns.map(c => <th key={c} className="truncate px-3 text-xs font-semibold text-slate-500" title={c}>{c}</th>)}
                     </tr>
                 </thead>
-                {selectionArray && <tbody>
-                    {selectionArray.slice(startIdx, endIdx).map(row => 
-                        <tr key={row["FileIndex"]} className={row["FileIndex"] == playback ? "bg-cyan-300": ""}>
-                            {includeColumns.map(colName => <td key={colName}>{shorten(row[colName])}</td>)}
-                        </tr>)}
-                </tbody>}
+                <tbody>
+                    {shown.map((row, k) => {
+                        const i = start + k;
+                        const current = i == playback;
+                        return (
+                            <tr key={i} onClick={() => setPlayback(i)} style={{ height: ROW_HEIGHT }}
+                                className={`cursor-pointer border-b border-slate-100 ${current ? "bg-blue-50 shadow-[inset_3px_0_0_rgb(37,99,235)]" : "hover:bg-slate-50"}`}>
+                                <td className={`px-3 tabular-nums ${current ? "font-semibold text-blue-700" : "text-slate-400"}`}>{i}</td>
+                                {columns.map(c => <Cell key={c} column={c} value={row[c]} />)}
+                            </tr>
+                        );
+                    })}
+                </tbody>
             </table>
         </div>
     )
+}
+
+function Cell({ column, value }: { column: string; value: unknown }) {
+    const text = value == null ? "" : String(value);
+    if (TEXT_COLUMNS.has(column)) {
+        const color = column == "InsertText" ? "text-green-700" : "text-red-700";
+        return <td className={`truncate px-3 font-mono text-xs ${color}`} title={text}>{visible(text)}</td>;
+    }
+    if (column == "X-Compilable" && text != "") {
+        const ok = text == "1" || text.toLowerCase() == "true";
+        return <td className="px-3"><span className={`inline-block h-2 w-2 rounded-full ${ok ? "bg-green-500" : "bg-red-500"}`} title={ok ? "compiles" : "doesn't compile"} /></td>;
+    }
+    return <td className="truncate px-3 tabular-nums text-slate-700" title={text}>{text}</td>;
 }

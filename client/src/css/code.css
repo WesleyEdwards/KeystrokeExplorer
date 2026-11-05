@@ -1,17 +1,24 @@
-.highlightHovered {
-    background-color: rgb(241, 127, 228);
-}
+/* Decorations in the code editor (Code.tsx). */
 
+/* The line of the current edit. */
 .highlightRow {
-    background-color: rgb(155, 237, 164);
+    background-color: rgba(34, 197, 94, 0.10);
 }
 
+/* Text the current edit inserted. */
 .insert {
-    background-color: rgb(50, 221, 70);
+    background-color: rgba(34, 197, 94, 0.35);
+    border-radius: 2px;
 }
 
+/* Where the current edit deleted text. */
 .delete {
-    border-right: 0.1rem solid rgb(221, 76, 50);
+    border-right: 2px solid rgb(239, 68, 68);
     padding-right: 0.5rem;
 }
 
+/* Code under the hovered tree node. */
+.highlightHovered {
+    background-color: rgba(168, 85, 247, 0.28);
+    border-radius: 2px;
+}

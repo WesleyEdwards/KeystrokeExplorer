@@ -23,9 +23,9 @@ and after anything that touches tree building: the golden tests catch any change
 ## Client performance
 
 - [x] **Every playback step and hover re-rendered the whole app.** `RightOuterLayer` is now memoized (all its
-  props are stable apart from `playback`), so hovering a tree node only re-renders `Data`, `LeftHeader` and
+  props are stable apart from `playback`), so hovering a tree node only re-renders `Data`, `TopBar` and
   `Code`; `TreeSizeChart` memoizes its traces and min/max (no more `Math.min(...sizes)`, which overflows the
-  stack on long logs). Still open: `LeftHeader` re-renders on hover because `useTaskSelection` returns a new
+  stack on long logs). Still open: `TopBar` re-renders on hover because `useTaskSelection` returns a new
   object each render (cheap today), and each step still makes Plotly relayout to move its playbar line.
 - [x] **Monaco replaced the whole document twice per step, and again on every hover.** `Code.tsx` is now
   uncontrolled: one `setValue` per state, and hovering only updates its own decoration collection.
@@ -46,8 +46,8 @@ and after anything that touches tree building: the golden tests catch any change
 - [ ] **Tree fetching and drawing.** Each step makes up to two requests (state tree + `trackNode`); superseded
   ones are ignored but never aborted, so auto-play queues work on the server. Pass an `AbortSignal`, or skip
   fetching during auto-play until it pauses. `drawTree` clears the SVG and rebuilds every node each state, so
-  the d3 join (keyed by index) never reuses elements; key by `data.id` and don't clear first. `Table.tsx` copies
-  every row (`withSeries(...).toArray()`) just to add an index column.
+  the d3 join (keyed by index) never reuses elements; key by `data.id` and don't clear first. (The `Table.tsx`
+  row copy is fixed.)
 - [ ] **Bundle size** (~4.4 MB minified, one chunk). All of `plotly.js` for one line chart (use
   `plotly.js-basic-dist` or a small d3 line); `sql.js` + wasm imported statically even for CSV users (dynamic
   `import()`); MUI for one Drawer and four icons; tabs could be split with `React.lazy`.

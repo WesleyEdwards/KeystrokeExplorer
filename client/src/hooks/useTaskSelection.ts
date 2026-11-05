@@ -23,6 +23,7 @@ export function useTaskSelection(onTaskLoaded?: (selection: IDataFrame) => void)
     const [loading, setLoading] = useState(false);
     const [estimatedLoadTime, setEstimatedLoadTime] = useState<number | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [fileNames, setFileNames] = useState<string[]>([]);
 
     // These take the index explicitly so they work right after a new file is indexed, before a re-render.
     const selectTask = (idx: TaskIndex, s: string, a: string, t: string) => {
@@ -56,10 +57,13 @@ export function useTaskSelection(onTaskLoaded?: (selection: IDataFrame) => void)
         const names = files.map(f => f.name).join(", ");
         try {
             const idx = indexTasks(await loadEditsFiles(files));
+            if (Object.keys(idx).length == 0) throw new Error("no File.Edit events found");
             setIndex(idx);
+            setFileNames(files.map(f => f.name));
             selectSubject(idx, firstKey(idx));
         } catch (error) {
             console.error(`Failed to load ${names}:`, error);
+            setFileNames([]);
             setLoadError(`Couldn't read ${names}: ${(error as Error)?.message ?? error}`);
         } finally {
             setLoading(false);
@@ -75,6 +79,6 @@ export function useTaskSelection(onTaskLoaded?: (selection: IDataFrame) => void)
         setAssignment: (a: string) => selectAssignment(index, subject, a),
         setTask: (t: string) => selectTask(index, subject, assignment, t),
         selection, codeStates, edits,
-        loadFiles, loading, estimatedLoadTime, loadError,
+        loadFiles, loading, estimatedLoadTime, loadError, fileNames,
     };
 }

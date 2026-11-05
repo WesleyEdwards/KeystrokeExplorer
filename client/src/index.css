@@ -8,8 +8,8 @@
   font-weight: 400;
 
   color-scheme: light;
-  color: #213547;
-  background-color: #ffffff;
+  color: rgb(30, 41, 59);
+  background-color: rgb(241, 245, 249);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -17,6 +17,32 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-#root {
-  text-align: center;
+/* The playback scrubber (PlaybackBar.tsx): a thin track filled up to the thumb (--progress). */
+.scrubber {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, rgb(37, 99, 235) var(--progress), rgb(203, 213, 225) var(--progress));
+  cursor: pointer;
 }
+.scrubber:disabled { cursor: default; opacity: 0.5; }
+.scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: white;
+  border: 2px solid rgb(37, 99, 235);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  transition: transform 0.1s;
+}
+.scrubber::-webkit-slider-thumb:hover { transform: scale(1.15); }
+.scrubber::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: white;
+  border: 2px solid rgb(37, 99, 235);
+}
+.scrubber:focus-visible { outline: 2px solid rgb(147, 197, 253); outline-offset: 4px; }

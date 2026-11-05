@@ -1,16 +1,29 @@
-import MonacoEditor from '@monaco-editor/react';
 import type { editor, IPosition, IRange } from 'monaco-editor';
-import { MutableRefObject, useEffect, useRef, useState } from 'react';
+import { lazy, MutableRefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { CodeHighlight, Edit } from '../utils/types';
 
 import "../css/code.css"
 
+// Monaco from the app's own bundle (utils/monaco.ts), in its own chunk.
+const MonacoEditor = lazy(() => import("../utils/monaco").then(() => import("@monaco-editor/react")));
+
 const OPTIONS: editor.IStandaloneEditorConstructionOptions = {
     automaticLayout: true,
     readOnly: true,
+    domReadOnly: true,
     minimap: { enabled: false },
     colorDecorators: true,
+    fontSize: 13,
+    lineHeight: 20,
+    padding: { top: 8, bottom: 8 },
+    scrollBeyondLastLine: false,
+    renderLineHighlight: "none",
+    overviewRulerBorder: false,
+    hideCursorInOverviewRuler: true,
+    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
 };
+
+const Loading = () => <div className="flex h-full items-center justify-center text-sm text-slate-400">Loading editor…</div>;
 
 const range = (startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): IRange =>
     ({ startLineNumber, startColumn, endLineNumber, endColumn });
@@ -20,14 +33,14 @@ const range = (startLineNumber: number, startColumn: number, endLineNumber: numb
  * code under the hovered tree node). Monaco itself is loaded by @monaco-editor/react; only its types are imported.
  *
  * The editor is uncontrolled: the text is set once per state, and hovering only swaps its own decorations.
+ * It fills its parent, which needs a definite height.
  */
-export default function Code({ codeStates, playback, edits, hoverHighlights, editorRef, height = "65vh" }: {
+export default function Code({ codeStates, playback, edits, hoverHighlights, editorRef }: {
     codeStates: string[];
     playback: number;
     edits: Edit[];
     hoverHighlights: CodeHighlight[];
     editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>;
-    height?: string;
 }) {
     const code = codeStates[playback] ?? "";
     const edit = edits[playback];
@@ -92,14 +105,17 @@ export default function Code({ codeStates, playback, edits, hoverHighlights, edi
     }, [hoverHighlights]);
 
     return (
-        <div className="block min-w-full h-fit overflow-none border-solid border-2 border-gray-200 rounded-sm p-2 z-40">
-            <div className="h-full w-full">
-                <MonacoEditor
-                    height={height}
-                    defaultLanguage='python'
-                    options={OPTIONS}
-                    onMount={editor => { editorRef.current = editor; setEd(editor); }}
-                />
+        <div className="relative h-full w-full">
+            <div className="absolute inset-0">
+                <Suspense fallback={<Loading />}>
+                    <MonacoEditor
+                        height="100%"
+                        defaultLanguage='python'
+                        options={OPTIONS}
+                        loading={<Loading />}
+                        onMount={editor => { editorRef.current = editor; setEd(editor); }}
+                    />
+                </Suspense>
             </div>
         </div>
     )

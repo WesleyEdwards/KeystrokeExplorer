@@ -1,5 +1,6 @@
 import { IDataFrame } from "data-forge";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type React from "react";
 import { buildCodeProcess } from "../utils/codeProcessModel";
 
 import "../css/codeProcess.css"
@@ -54,7 +55,11 @@ function draw(canvas: HTMLCanvasElement, data: ChartData, width: number, height:
  * The code process chart, drawn once per task (and on resize) into a canvas. The playbar is a separate element
  * moved with a CSS transform, so playback never redraws the chart.
  */
-export default function CodeProcess({selectionDf, playback}: {selectionDf: IDataFrame | undefined, playback: number}) {
+export default function CodeProcess({ selectionDf, playback, setPlayback }: {
+    selectionDf: IDataFrame | undefined;
+    playback: number;
+    setPlayback: (state: number) => void;
+}) {
     const container = useRef<HTMLDivElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
@@ -88,12 +93,38 @@ export default function CodeProcess({selectionDf, playback}: {selectionDf: IData
 
     const playbarY = data ? playback * scale(data, size.height) - 2 : 0;
 
+    /** Clicking the chart jumps to the event at that height. */
+    const seekTo = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (!data) return;
+        const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+        setPlayback(Math.max(0, Math.min(data.lastEvent, Math.round(y / scale(data, size.height)))));
+    };
+
     return (
-        <div id="Charts">
-          <div id="chart" ref={container}>
-            <canvas ref={canvas} style={{ width: size.width, height: size.height }} />
-            {data && <div className="playbar" style={{ background: PLAYBAR, transform: `translateY(${playbarY}px)` }} />}
-          </div>
+        <div className="flex h-full flex-col">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
+                <Legend swatch={<span className="h-3 w-3 rounded-sm" style={{ background: BAR }} />}>a character, from typed to deleted</Legend>
+                <Legend swatch={<span className="h-0.5 w-3" style={{ background: MARK }} />}>typed / deleted</Legend>
+                {data?.compilable && <Legend swatch={<span className="flex h-3 w-1"><span className="flex-1 bg-green-300" /><span className="flex-1 bg-red-500" /></span>}>compiles (left edge)</Legend>}
+                <Legend swatch={<span className="h-0.5 w-3" style={{ background: PLAYBAR }} />}>current event</Legend>
+                <span className="ml-auto">click to jump</span>
+            </div>
+            <div className="flex min-h-0 flex-1 gap-2 p-3 pl-1">
+                <div className="flex w-5 items-center justify-center">
+                    <span className="rotate-90 whitespace-nowrap text-[11px] text-slate-400">time →</span>
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <div id="chart" ref={container} onClick={seekTo} className={data ? "cursor-crosshair" : ""}>
+                        <canvas ref={canvas} style={{ width: size.width, height: size.height }} />
+                        {data && <div className="playbar" style={{ background: PLAYBAR, transform: `translateY(${playbarY}px)` }} />}
+                    </div>
+                    <span className="pt-1 text-center text-[11px] text-slate-400">every character ever typed, in document order →</span>
+                </div>
+            </div>
         </div>
     )
+}
+
+function Legend({ swatch, children }: { swatch: React.ReactNode; children: React.ReactNode }) {
+    return <span className="flex items-center gap-1.5">{swatch}{children}</span>;
 }

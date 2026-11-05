@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
-import LeftHeader from "./LeftHeader";
-import ReplayPanel from "./ReplayPanel";
-import Code from "./Code";
+import TopBar from "./TopBar";
+import CodePanel from "./CodePanel";
 import Spinner from "./Spinner";
+import { DropTarget, EmptyState } from "./DropZone";
 import { useTaskSelection } from "../hooks/useTaskSelection";
 import { usePlayback } from "../hooks/usePlayback";
 import { CodeHighlight } from "../utils/types";
@@ -17,29 +17,30 @@ export default function SimpleData() {
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
 
     const data = useTaskSelection(() => setPlayback(0));
-    const { play, togglePlay, handleKeyDown } = usePlayback({
+    const controls = usePlayback({
         playback, setPlayback, count: data.codeStates.length, selection: data.selection, maxDelay: 4000,
     });
+    const started = data.codeStates.length > 0 || (data.loading && data.fileNames.length > 0);
 
     return (
-        <div className="flex w-full h-screen space-x-4 absolute left-0 top-0" onKeyDown={handleKeyDown} tabIndex={0}>
+        <DropTarget onFiles={data.loadFiles}>
+            <TopBar data={data} />
             {data.loading &&
-                <Spinner caption={data.estimatedLoadTime != null ? `Estimated Load: ${data.estimatedLoadTime} seconds` : undefined} />}
+                <Spinner caption={data.estimatedLoadTime != null ? `Loading logs (about ${data.estimatedLoadTime} s)…` : "Loading logs…"} />}
 
-            <div className="flex flex-col pl-8 pt-8 pb-8 h-full md:block w-[40vw] 3xl:max-w-[700px]">
-                <LeftHeader data={data} playback={playback} onPlaybackChange={setPlayback} />
-                <ReplayPanel play={play} togglePlay={togglePlay} />
-            </div>
-            <div className="3xl:flex w-full items-start m-4 pr-4 pl-0 h-screen flex-wrap">
-                <Code
-                    codeStates={data.codeStates}
-                    playback={playback}
-                    edits={data.edits}
-                    hoverHighlights={NO_HIGHLIGHTS}
-                    editorRef={editorRef}
-                    height="90vh"
-                />
-            </div>
-        </div>
+            {!started
+                ? <EmptyState onFiles={data.loadFiles} error={data.loadError} />
+                : <main className="flex min-h-0 flex-1 flex-col p-4">
+                    <CodePanel
+                        fileName={data.task}
+                        codeStates={data.codeStates}
+                        edits={data.edits}
+                        playback={playback}
+                        hoverHighlights={NO_HIGHLIGHTS}
+                        editorRef={editorRef}
+                        controls={controls}
+                    />
+                </main>}
+        </DropTarget>
     );
 }
