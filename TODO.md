@@ -24,9 +24,9 @@ and after anything that touches tree building: the golden tests catch any change
 
 - [x] **Every playback step and hover re-rendered the whole app.** `RightOuterLayer` is now memoized (all its
   props are stable apart from `playback`), so hovering a tree node only re-renders `Data`, `TopBar` and
-  `Code`; `TreeSizeChart` memoizes its traces and min/max (no more `Math.min(...sizes)`, which overflows the
+  `Code`; `TreeSizeChart` memoizes its paths and max (no more `Math.min(...sizes)`, which overflows the
   stack on long logs). Still open: `TopBar` re-renders on hover because `useTaskSelection` returns a new
-  object each render (cheap today), and each step still makes Plotly relayout to move its playbar line.
+  object each render (cheap today).
 - [x] **Monaco replaced the whole document twice per step, and again on every hover.** `Code.tsx` is now
   uncontrolled: one `setValue` per state, and hovering only updates its own decoration collection.
 - [x] **The code process chart build was quadratic.** `df.count()` in the loop condition, plus a full copy of
@@ -40,17 +40,17 @@ and after anything that touches tree building: the golden tests catch any change
 - [ ] **Every code state is stored as a full string.** `reconstructStates` (`utils/progsnap2.ts`) keeps one copy
   of the file per event: memory is events x file size (50k events of a 5 KB file is ~250 MB). Store a
   checkpoint every ~100 events and replay forward from the nearest one.
-- [ ] **Loading blocks the main thread.** `file.text()` + synchronous Papa `parse` + `groupBy` indexing all run
+- [ ] **Loading blocks the main thread.** `file.text()` + synchronous Papa `parse` + task indexing all run
   on the UI thread, freezing the spinner. Use Papa's `worker: true` or do the load and index in a Web Worker.
-  The `where(isEditRow)` frame is lazy and refilters on every pass; `.bake()` it once.
 - [ ] **Tree fetching and drawing.** Each step makes up to two requests (state tree + `trackNode`); superseded
   ones are ignored but never aborted, so auto-play queues work on the server. Pass an `AbortSignal`, or skip
   fetching during auto-play until it pauses. `drawTree` clears the SVG and rebuilds every node each state, so
   the d3 join (keyed by index) never reuses elements; key by `data.id` and don't clear first. (The `Table.tsx`
   row copy is fixed.)
-- [ ] **Bundle size** (~4.4 MB minified, one chunk). All of `plotly.js` for one line chart (use
-  `plotly.js-basic-dist` or a small d3 line); `sql.js` + wasm imported statically even for CSV users (dynamic
-  `import()`); MUI for one Drawer and four icons; tabs could be split with `React.lazy`.
+- [ ] **Bundle size.** The main chunk is ~460 KB minified (~160 KB gzipped) since Plotly and data-forge were
+  removed (from ~4.4 MB); Monaco is a separate lazy chunk. Left: `sql.js` imported statically even for CSV users
+  (dynamic `import()`, ~14 KB gz); MUI + emotion for a Drawer, a Popover and 12 icons (~39 KB gz);
+  react-router for two routes (~14 KB gz); tabs could be split with `React.lazy`.
 
 ## Code process chart correctness
 

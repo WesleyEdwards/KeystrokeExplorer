@@ -1,4 +1,4 @@
-import { IDataFrame } from "data-forge";
+import type { LogRow } from "../utils/progsnap2";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useContainerDimensions } from "../utils/windowDimensions";
 
@@ -17,17 +17,19 @@ const visible = (text: string) => text.replace(/\n/g, "↵").replace(/\t/g, "⇥
  * middle when playback starts and stays there while playing. When paused, stepping only scrolls if the current
  * event has left the view. Clicking a row jumps to that event.
  */
-export default function Table({ selectionDf, playback, setPlayback, playing }: {
-    selectionDf: IDataFrame | undefined;
+export default function Table({ rows: selection, playback, setPlayback, playing }: {
+    rows: LogRow[] | undefined;
     playback: number;
     setPlayback: (state: number) => void;
     playing: boolean;
 }) {
-    const rows = useMemo(() => selectionDf?.toArray() ?? [], [selectionDf]);
+    const rows = selection ?? [];
+    // The known columns this log has (in any row: CSV rows can be short).
     const columns = useMemo(() => {
-        const present = new Set(selectionDf?.getColumnNames() ?? []);
+        const present = new Set<string>();
+        for (const row of rows) for (const key in row) present.add(key);
         return COLUMNS.filter(c => present.has(c));
-    }, [selectionDf]);
+    }, [selection]);
 
     const scroller = useRef<HTMLDivElement>(null);
     const { height } = useContainerDimensions(scroller);

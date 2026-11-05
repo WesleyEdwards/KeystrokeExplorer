@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
-import { IDataFrame } from "data-forge";
 
 import TopBar from "./TopBar";
 import RightOuterLayer from "./RightOuterLayer";
@@ -9,6 +8,7 @@ import Spinner from "./Spinner";
 import { DropTarget, EmptyState } from "./DropZone";
 import { buildTrees, BuildTreesRequest, TreeSessionClient } from "../utils/treeApi";
 import { CodeHighlight } from "../utils/types";
+import type { LogRow } from "../utils/progsnap2";
 import { useTaskSelection } from "../hooks/useTaskSelection";
 import { usePlayback } from "../hooks/usePlayback";
 
@@ -20,7 +20,7 @@ const parseCompilable = (value: unknown): boolean | null => {
 };
 
 /** Reduces a ProgSnap2 edit row to what the server's /buildTrees endpoint needs. */
-const toServerEdit = (row: any): BuildTreesRequest["edits"][number] => ({
+const toServerEdit = (row: LogRow): BuildTreesRequest["edits"][number] => ({
     location: Number(row.SourceLocation) || 0,
     insertText: row.InsertText != null ? String(row.InsertText) : "",
     deleteText: row.DeleteText != null ? String(row.DeleteText) : "",
@@ -40,18 +40,18 @@ export default function Data() {
     const [hoverHighlights, setHoverHighlights] = useState<CodeHighlight[]>([]);
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
 
-    const fetchTrees = async (selection: IDataFrame) => {
+    const fetchTrees = async (selection: LogRow[]) => {
         abortController.current.abort();
         abortController.current = new AbortController();
         setFetchSuccess(true);
         setTreeSession(null);
         const startTime = Date.now();
-        const first = selection.first();
+        const first = selection[0];
         const request: BuildTreesRequest = {
             subjectId: String(first.SubjectID ?? ""),
             assignmentId: String(first.AssignmentID ?? ""),
             codeStateSection: String(first.CodeStateSection ?? ""),
-            edits: selection.toArray().map(toServerEdit),
+            edits: selection.map(toServerEdit),
         };
         try {
             const summary = await buildTrees(request, abortController.current.signal);
@@ -104,7 +104,7 @@ export default function Data() {
                     <RightOuterLayer
                         treeSession={treeSession}
                         derivedStates={derivedStates}
-                        selectionDf={data.selection}
+                        rows={data.selection}
                         playback={playback}
                         setPlayback={setPlayback}
                         codeStates={data.codeStates}

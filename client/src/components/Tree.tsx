@@ -238,6 +238,7 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
                         treeHeights={treeHeights}
                         derivedStates={derivedStates}
                         playback={playback}
+                        setPlayback={setPlayback}
                     />
                 </div>}
         </div>

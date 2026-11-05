@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IDataFrame } from "data-forge";
+import type { LogRow } from "../utils/progsnap2";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
 
@@ -32,9 +32,9 @@ function loadSettings(): PlaybackSettings {
  * the SQLite converter writes them); ProgSnap2's ISO 8601 dates arrive as Dates (Papa's dynamicTyping converts
  * them) or as strings.
  */
-function eventTimes(selection: IDataFrame | undefined): number[] | null {
+function eventTimes(selection: LogRow[] | undefined): number[] | null {
     if (!selection) return null;
-    const times = selection.toArray().map(row => {
+    const times = selection.map(row => {
         const t = row.ClientTimestamp;
         if (typeof t == "number") return t;
         if (t instanceof Date) return t.getTime();
@@ -64,7 +64,7 @@ export function usePlayback({ playback, setPlayback, count, selection, derivedSt
     playback: number;
     setPlayback: (state: number) => void;
     count: number;
-    selection: IDataFrame | undefined;
+    selection: LogRow[] | undefined;
     /** Enables jumping between bridging (derived) states with r / e. */
     derivedStates?: boolean[];
 }) {

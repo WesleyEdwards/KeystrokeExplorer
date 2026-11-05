@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import TuneIcon from '@mui/icons-material/Tune';
 import KeyboardIcon from '@mui/icons-material/Keyboard';
 import CloseIcon from '@mui/icons-material/Close';
-import { IDataFrame } from "data-forge";
+import type { LogRow } from "../utils/progsnap2";
 import Tree, { TreeProps } from "./Tree";
 import Table from "./Table";
 import CodeProcess from "./CodeProcess";
@@ -33,7 +33,8 @@ const HOTKEYS: [string[], string][] = [
 
 type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "playback" | "setPlayback" | "codeStates" |
     "fetchSuccess" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & {
-    selectionDf: IDataFrame | undefined;
+    /** The selected file's edit rows. */
+    rows: LogRow[] | undefined;
     /** Whether auto-replay is running (the table follows the current event while it is). */
     playing: boolean;
 };
@@ -43,7 +44,7 @@ type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "p
  * Memoized: every prop is stable apart from `playback`, so hovering a tree node (which re-renders Data to update
  * the editor) doesn't re-render the panel.
  */
-export default memo(function RightOuterLayer({ treeSession, derivedStates, selectionDf, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, playing }: RightOuterLayerProps) {
+export default memo(function RightOuterLayer({ treeSession, derivedStates, rows, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, playing }: RightOuterLayerProps) {
     const [tab, setTab] = useState<typeof TABS[number]["id"]>("table")
 
     // Settings
@@ -101,8 +102,8 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, selec
                         pruneAfter={pruneAfter}
                         autoCombine={autoCombine}
                     />}
-                {tab == "table" && <Table selectionDf={selectionDf} playback={playback} setPlayback={setPlayback} playing={playing} />}
-                {tab == "codeProcess" && <CodeProcess selectionDf={selectionDf} playback={playback} setPlayback={setPlayback} />}
+                {tab == "table" && <Table rows={rows} playback={playback} setPlayback={setPlayback} playing={playing} />}
+                {tab == "codeProcess" && <CodeProcess rows={rows} playback={playback} setPlayback={setPlayback} />}
             </div>
 
             <Drawer open={settingsOpen} anchor="right" onClose={() => setSettingsOpen(false)}>

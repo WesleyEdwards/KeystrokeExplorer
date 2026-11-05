@@ -1,13 +1,18 @@
 // Loading ProgSnap2 edit logs and replaying them into code states.
-import { DataFrame, IDataFrame } from "data-forge";
 import { parse } from "papaparse";
-import { convertSqliteToDataFrame } from "./sqliteToProgSnap2";
+import { convertSqliteToRows } from "./sqliteToProgSnap2";
 import { Edit } from "./types";
 
-/** subject → assignment → file (CodeStateSection) → that file's edit rows. Keys are strings, as in the dropdowns. */
-export type TaskIndex = Record<string, Record<string, Record<string, IDataFrame>>>;
+/**
+ * One ProgSnap2 event, keyed by column name (`SubjectID`, `SourceLocation`, `InsertText`, ...). Columns are as
+ * the CSV or SQLite log had them; `InsertText` and `DeleteText` are always strings when present.
+ */
+export type LogRow = Record<string, any>;
 
-const isEditRow = (row: any) => row.EventType == "File.Edit" || row.EventType == "X-FileInit";
+/** subject → assignment → file (CodeStateSection) → that file's edit rows, in log order. Keys are strings, as in the dropdowns. */
+export type TaskIndex = Record<string, Record<string, Record<string, LogRow[]>>>;
+
+export const isEditRow = (row: LogRow) => row.EventType == "File.Edit" || row.EventType == "X-FileInit";
 
 /** SQLite logs don't record the assignment; they all go under this one. */
 export const SQLITE_ASSIGNMENT = "assignment";
@@ -18,41 +23,40 @@ export const isSqliteFile = (file: File) => /\.(sqlite|db)$/.test(file.name);
  * Reads ProgSnap2 CSVs and/or SQLite edit logs, keeping only the edit rows. A SQLite log holds one student's
  * session and records no IDs, so its subject is the file name (minus the extension).
  */
-export async function loadEditsFiles(files: File[]): Promise<IDataFrame> {
-    const frames = await Promise.all(files.map(file => isSqliteFile(file)
-        ? convertSqliteToDataFrame(file, SQLITE_ASSIGNMENT, file.name.replace(/\.(sqlite|db)$/, ""))
+export async function loadEditsFiles(files: File[]): Promise<LogRow[]> {
+    const perFile = await Promise.all(files.map(file => isSqliteFile(file)
+        ? convertSqliteToRows(file, SQLITE_ASSIGNMENT, file.name.replace(/\.(sqlite|db)$/, ""))
         : loadCsv(file)));
-    return frames.length == 1 ? frames[0] : DataFrame.concat(frames).resetIndex();
+    return perFile.flat();
 }
 
-async function loadCsv(file: File): Promise<IDataFrame> {
-    const { data } = parse(await file.text(), {
+async function loadCsv(file: File): Promise<LogRow[]> {
+    const { data } = parse<LogRow>(await file.text(), {
         delimiter: ",",
         header: true,
         skipEmptyLines: true,
         // Keep edit text as typed (an inserted "1" must stay a string); type every other column.
         dynamicTyping: (header) => header != "DeleteText" && header != "InsertText",
     });
-    return new DataFrame(data).where(isEditRow);
+    return data.filter(isEditRow);
 }
 
-export function indexTasks(edits: IDataFrame): TaskIndex {
+/** Groups edit rows into tasks, keeping each task's rows in log order. */
+export function indexTasks(edits: LogRow[]): TaskIndex {
     const index: TaskIndex = {};
-    edits.groupBy(row => row.SubjectID).forEach(subject =>
-        subject.groupBy(row => row.AssignmentID).forEach(assignment =>
-            assignment.groupBy(row => row.CodeStateSection).forEach(task => {
-                const { SubjectID, AssignmentID, CodeStateSection } = task.first();
-                ((index[SubjectID] ??= {})[AssignmentID] ??= {})[CodeStateSection] = task;
-            })));
+    for (const row of edits) {
+        ((index[row.SubjectID] ??= {})[row.AssignmentID] ??= {})[row.CodeStateSection] ??= [];
+        index[row.SubjectID][row.AssignmentID][row.CodeStateSection].push(row);
+    }
     return index;
 }
 
 /** Applies each edit in turn; codeStates[i] is the file's contents after edit i. */
-export function reconstructStates(selection: IDataFrame): { codeStates: string[]; edits: Edit[] } {
+export function reconstructStates(selection: LogRow[]): { codeStates: string[]; edits: Edit[] } {
     const codeStates: string[] = [];
     const edits: Edit[] = [];
     let state = "";
-    selection.forEach((row: any) => {
+    selection.forEach(row => {
         const location = row.SourceLocation;
         const insertText = row.InsertText != null ? String(row.InsertText) : "";
         const deleteText = row.DeleteText != null ? String(row.DeleteText) : "";

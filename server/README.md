@@ -4,6 +4,9 @@ Builds parse trees for every code state in a ProgSnap2 keystroke log. Code state
 a tree derived from their neighbours where possible. Built on [Lightning Server](https://github.com/lightningkite/lightning-server)
 (Kotlin, Ktor engine); the reconstruction algorithm itself is Java, in `src/main/java/parser`.
 
+For the project as a whole see the [project README](../README.md); [docs/architecture.md](../docs/architecture.md)
+explains how the web app uses this server.
+
 ## Layout
 
 | Path | What |

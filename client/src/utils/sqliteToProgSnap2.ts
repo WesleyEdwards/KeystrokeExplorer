@@ -1,5 +1,5 @@
 import initSqlJs, { Database } from "sql.js";
-import { DataFrame, IDataFrame } from "data-forge";
+import { isEditRow, LogRow } from "./progsnap2";
 
 // Mirrors the dynamicTyping logic of the CSV loader (utils/progsnap2.ts):
 // EventID, SourceLocation, ClientTimestamp stay as numbers; everything else is a string.
@@ -199,11 +199,11 @@ function convertDb(
 // ---------------------------------------------------------------------------
 
 /** Reads a SQLite edit log into ProgSnap2 edit rows, as the CSV loader produces them. */
-export async function convertSqliteToDataFrame(
+export async function convertSqliteToRows(
   file: File,
   assignmentName: string,
   studentName: string
-): Promise<IDataFrame> {
+): Promise<LogRow[]> {
   // sql.js loads its WASM from public/.
   const SQL = await initSqlJs({
     locateFile: () => "/sql-wasm.wasm",
@@ -215,8 +215,5 @@ export async function convertSqliteToDataFrame(
   const allRows = convertDb(db, assignmentName, studentName);
   db.close();
 
-  const df = new DataFrame(allRows);
-  return df.where(
-    (row) => row.EventType === "File.Edit" || row.EventType === "X-FileInit"
-  );
+  return allRows.filter(isEditRow);
 }

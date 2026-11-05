@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { IDataFrame } from "data-forge";
-import { indexTasks, isSqliteFile, loadEditsFiles, reconstructStates, TaskIndex } from "../utils/progsnap2";
+import { indexTasks, isSqliteFile, loadEditsFiles, LogRow, reconstructStates, TaskIndex } from "../utils/progsnap2";
 import { Edit } from "../utils/types";
 
 const firstKey = (o: object | undefined) => Object.keys(o ?? {})[0] ?? "";
@@ -10,13 +9,13 @@ const firstKey = (o: object | undefined) => Object.keys(o ?? {})[0] ?? "";
  * the first item below it, and every new file selection is replayed into code states and reported to
  * `onTaskLoaded`.
  */
-export function useTaskSelection(onTaskLoaded?: (selection: IDataFrame) => void) {
+export function useTaskSelection(onTaskLoaded?: (selection: LogRow[]) => void) {
     const [index, setIndex] = useState<TaskIndex>({});
     const [subject, setSubject] = useState("");
     const [assignment, setAssignment] = useState("");
     const [task, setTask] = useState("");
 
-    const [selection, setSelection] = useState<IDataFrame>();
+    const [selection, setSelection] = useState<LogRow[]>();
     const [codeStates, setCodeStates] = useState<string[]>([]);
     const [edits, setEdits] = useState<Edit[]>([]);
 
@@ -32,12 +31,11 @@ export function useTaskSelection(onTaskLoaded?: (selection: IDataFrame) => void)
         setTask(t);
         const rows = idx[s]?.[a]?.[t];
         if (!rows) return;
-        const selected = rows.resetIndex();
-        const replayed = reconstructStates(selected);
-        setSelection(selected);
+        const replayed = reconstructStates(rows);
+        setSelection(rows);
         setCodeStates(replayed.codeStates);
         setEdits(replayed.edits);
-        onTaskLoaded?.(selected);
+        onTaskLoaded?.(rows);
     };
     const selectAssignment = (idx: TaskIndex, s: string, a: string) => selectTask(idx, s, a, firstKey(idx[s]?.[a]));
     const selectSubject = (idx: TaskIndex, s: string) => selectAssignment(idx, s, firstKey(idx[s]));

@@ -1,4 +1,4 @@
-import { IDataFrame } from "data-forge";
+import type { LogRow } from "../utils/progsnap2";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { buildCodeProcess } from "../utils/codeProcessModel";
@@ -55,8 +55,8 @@ function draw(canvas: HTMLCanvasElement, data: ChartData, width: number, height:
  * The code process chart, drawn once per task (and on resize) into a canvas. The playbar is a separate element
  * moved with a CSS transform, so playback never redraws the chart.
  */
-export default function CodeProcess({ selectionDf, playback, setPlayback }: {
-    selectionDf: IDataFrame | undefined;
+export default function CodeProcess({ rows, playback, setPlayback }: {
+    rows: LogRow[] | undefined;
     playback: number;
     setPlayback: (state: number) => void;
 }) {
@@ -65,16 +65,14 @@ export default function CodeProcess({ selectionDf, playback, setPlayback }: {
     const [size, setSize] = useState({ width: 0, height: 0 });
 
     const data = useMemo<ChartData | null>(() => {
-        if (selectionDf == null) return null;
-        const rows = selectionDf.toArray();
-        if (rows.length == 0) return null;
+        if (rows == null || rows.length == 0) return null;
         const hasCompilable = !!rows[0]["X-Compilable"];
         if (!hasCompilable) console.log('Compilation information is not available');
         return {
             ...buildCodeProcess(rows),
             compilable: hasCompilable ? rows.map(row => row["X-Compilable"] == 1) : null,
         };
-    }, [selectionDf]);
+    }, [rows]);
 
     useEffect(() => {
         const element = container.current!;
