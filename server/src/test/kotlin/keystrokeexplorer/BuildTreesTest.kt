@@ -64,6 +64,34 @@ class BuildTreesTest {
     }
 
     @Test
+    fun printAndExecAreOrdinaryNamesInPython3() = Server.testBlocking(settings = {}) {
+        // The grammar lexes print/exec as (Python 2) keywords. Using them as names must still parse:
+        // starter code with `def print(self)` used to make every state of a log UNCOMPILABLE.
+        val code = """
+            |class Card:
+            |    def print(self, exec=None):
+            |        print("card", end="")
+            |
+            |Card().print(exec=1)
+            |""".trimMargin()
+        val result = Server.buildTrees.test(null, typed(code))
+        val last = result.trees.last()
+        assertNotEquals("UNCOMPILABLE", last.name)
+        assertEquals(null, last.derived, "the final state should be parsed directly, not derived")
+    }
+
+    @Test
+    fun barePrintCallKeepsItsTreeShape() = Server.testBlocking(settings = {}) {
+        // A plain print(...) call must still produce atom -> PRINT, as before print was allowed as a name,
+        // so trees from existing datasets don't change shape.
+        val result = Server.buildTrees.test(null, typed("print(1)\n"))
+        fun parentsOf(text: String, n: TreeNode): List<String> =
+            (if (n.children.any { it.name == "Terminal" && it.text == text }) listOf(n.name) else emptyList()) +
+                n.children.flatMap { parentsOf(text, it) }
+        assertEquals(listOf("AtomContext"), parentsOf("print", result.trees.last()))
+    }
+
+    @Test
     fun respectsProvidedCompilableFlags() = Server.testBlocking(settings = {}) {
         // Every state claimed uncompilable: no parse trees are produced at all.
         val result = Server.buildTrees.test(null, typed("x = 1\n") { false })

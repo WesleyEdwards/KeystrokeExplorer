@@ -286,9 +286,10 @@ atom
     | OPEN_BRACE dictorsetmaker? CLOSE_BRACE
     | REVERSE_QUOTE testlist COMMA? REVERSE_QUOTE
     | ELLIPSIS
-    | name
+    // Before `name` so a bare print/exec call keeps its original tree shape (atom -> PRINT).
     | PRINT
     | EXEC
+    | name
     | MINUS? number
     | NONE
     | STRING+
@@ -317,6 +318,10 @@ name
     : NAME
     | TRUE
     | FALSE
+    // print and exec are keywords only in Python 2; in Python 3 they are ordinary names
+    // (def print(self), obj.print(), print=...).
+    | PRINT
+    | EXEC
     ;
 
 number
