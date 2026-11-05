@@ -1,13 +1,12 @@
 import initSqlJs, { Database } from "sql.js";
-import { DataFrame } from "data-forge";
+import { DataFrame, IDataFrame } from "data-forge";
 
-// Mirrors the dynamicTyping logic from your CSV config —
+// Mirrors the dynamicTyping logic of the CSV loader (utils/progsnap2.ts):
 // EventID, SourceLocation, ClientTimestamp stay as numbers; everything else is a string.
 const NUMERIC_COLUMNS = new Set([
   "EventID",
   "SourceLocation",
   "ClientTimestamp",
-//   "X-UserActionID",
 ]);
 
 function coerce(col: string, value: string | null): string | number | null {
@@ -38,7 +37,6 @@ const HEADERS = [
   "ClientTimestamp",
   "ToolInstances",
   "CodeStateID",
-//   "X-UserActionID",
 ];
 
 function makeRow(values: (string | number | null)[]): Record<string, string | number | null> {
@@ -78,7 +76,6 @@ function rowFromFileInit(
 }
 
 function rowFromEdit(
-  // edit: { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; userActionId: number; reverted: number },
   edit: { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; reverted: number },
   filePath: string,
   assignmentId: string,
@@ -99,7 +96,6 @@ function rowFromEdit(
     edit.clientTimestamp,
     "",
     codeStateSection(filePath),
-    // edit.userActionId,
   ]);
 }
 
@@ -149,24 +145,13 @@ function convertDb(
   }
 
   // Read Edits
-//   const editsResult = db.exec("SELECT id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, userActionId, reverted FROM Edits");
   const editsResult = db.exec("SELECT id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, reverted FROM Edits");
-
-  const edits: ReturnType<typeof rowFromEdit> extends infer R ? never : never extends never
-    // ? { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; userActionId: number; reverted: number }[]
-    ? { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; reverted: number }[]
-
-    : never[] = [];
-//   type EditRow = { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; userActionId: number; reverted: number };
   type EditRow = { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; reverted: number };
   const editRows: EditRow[] = [];
   if (editsResult.length > 0) {
     for (const row of editsResult[0].values) {
-    //   const [id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, userActionId, reverted] = row as [number, string, string, number, number, number, number, number];
-    //   editRows.push({ id, insertText: insertText ?? "", deleteText: deleteText ?? "", sourceLocation, clientTimestamp, projectFileId: projectFile, userActionId, reverted });
-      const [id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, reverted] = row as [number, string, string, number, number, number, number, number];
+      const [id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, reverted] = row as [number, string, string, number, number, number, number];
       editRows.push({ id, insertText: insertText ?? "", deleteText: deleteText ?? "", sourceLocation, clientTimestamp, projectFileId: projectFile, reverted });
-
     }
   }
 
@@ -213,19 +198,13 @@ function convertDb(
 // Public API — matches what handleFileChange produces
 // ---------------------------------------------------------------------------
 
-/**
- * Drop-in replacement for the CSV upload path.
- *
- * Usage:
- *   const editsDf = await convertSqliteToDataFrame(file, "assignment_0", "student");
- *   setFilteredFile(editsDf);
- */
+/** Reads a SQLite edit log into ProgSnap2 edit rows, as the CSV loader produces them. */
 export async function convertSqliteToDataFrame(
   file: File,
-  assignmentName = "assignment_0",
-  studentName = "student"
-): Promise<DataFrame> {
-  // Load sql.js (WASM). Point locateFile at a CDN or your own public/ dir.
+  assignmentName: string,
+  studentName: string
+): Promise<IDataFrame> {
+  // sql.js loads its WASM from public/.
   const SQL = await initSqlJs({
     locateFile: () => "/sql-wasm.wasm",
   });

@@ -1,8 +1,8 @@
 import { IDataFrame, Series } from "data-forge";
 import React, { useEffect, useState } from "react"
 
-export default function Table({selectionDf, playback}: {selectionDf: IDataFrame, playback: number}) {
-    const [selectionArray, setSelectionArray] = useState<any[][]>();
+export default function Table({selectionDf, playback}: {selectionDf: IDataFrame | undefined, playback: number}) {
+    const [selectionArray, setSelectionArray] = useState<Record<string, any>[]>();
     const [rowIdx, setRowIdx] = useState(0);
     const [startIdx, setStartIdx] = useState(0);
     const [endIdx, setEndIdx] = useState(1);
@@ -51,7 +51,7 @@ export default function Table({selectionDf, playback}: {selectionDf: IDataFrame,
                 </thead>
                 {selectionArray && <tbody>
                     {selectionArray.slice(startIdx, endIdx).map(row => 
-                        <tr key={row["EventID"]} className={row["FileIndex"] == playback ? "bg-cyan-300": ""}>
+                        <tr key={row["FileIndex"]} className={row["FileIndex"] == playback ? "bg-cyan-300": ""}>
                             {includeColumns.map(colName => <td key={colName}>{shorten(row[colName])}</td>)}
                         </tr>)}
                 </tbody>}

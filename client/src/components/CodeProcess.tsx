@@ -1,42 +1,32 @@
 import * as d3 from "d3";
 import { IDataFrame } from "data-forge";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { svgAsPngUri } from 'save-svg-as-png';
 
 import "../css/codeProcess.css"
 
-
-export class Change {
-    public s: string;
+/** One inserted character: the event that inserted it, and the one that deleted it (-1 while it survives). */
+class Change {
     public prev: Change | null = null;
     public next: Change | null = null;
-    public start: number;
     public end: number = -1;
 
-    constructor(s: string, start: number) {
-        this.s = s;
-        this.start = start;
-    }
-
-    isin(i: number) {
-        return this.start <= i && this.end >= i;
-    }
+    constructor(public s: string, public start: number) {}
 }
 
-export class Chart {
-    public arr: Change[] = [];
-    public head: Change = null;
-    public end: number = -1;
-    public allData: Change[] = [];
-    public playbar: number[] = [];
-    public uri: any = null;
-    public saved: boolean = false;
-
+/**
+ * The code process chart: every character ever typed, in document order (x), against the span of events it
+ * existed for (y). Rendered once per task with d3, then swapped for a PNG of itself so playback stays fast.
+ */
+class Chart {
+    // The characters currently in the file, in order; `head` links every character ever inserted.
+    private arr: Change[] = [];
+    private head: Change | null = null;
+    private end: number = -1;
     newRow(row: any, i: number) {
         this.end = i;
         let j = +row.SourceLocation;
         j = j < this.arr.length ? j : this.arr.length;
-        // console.log(i);
         // delete
         if (row.DeleteText && row.DeleteText.length > 0) {
           for (let k = 0; k < row.DeleteText.length; ++k) {
@@ -48,7 +38,6 @@ export class Chart {
         if (row.InsertText && row.InsertText.length > 0) {
             for (let k = 0; k < row.InsertText.length; ++k) {
                 let c = new Change(row.InsertText[k], i);
-                // console.log(j, k);
                 if (!this.head) {
                     this.arr = [c];
                     this.head = c;
@@ -65,7 +54,6 @@ export class Chart {
                     c.prev = last;
                     this.arr.push(c);
                 } else {
-                    // console.log(j,k,this.arr.length);
                     let prev = this.arr[j+k].prev;
                     let next = this.arr[j+k];
                     if (prev && next) {
@@ -92,279 +80,124 @@ export class Chart {
         }   
     }
 
-    create(df: IDataFrame, onSaved: Function) {
+    create(df: IDataFrame, onSaved: (saved: boolean) => void) {
         for (let i = 0; i < df.count(); ++i) {
             let row = df.at(i);
             this.newRow(row, i);
         }
           
-        let allChanges = true;
-      
-        this.allData = [];
-        let n = 0;
-        let c = this.head;
-        while (c != null) {
-            n++;
-            if (c.end == -1) {
-                c.end = this.end;
-                this.allData.push(c);
-            } else {
-                if (allChanges) {
-                    this.allData.push(c);
-                }
-            }
-            c = c.next;
+        const allData: Change[] = [];
+        for (let c = this.head; c != null; c = c.next) {
+            if (c.end == -1) c.end = this.end;
+            allData.push(c);
         }
-        const chartWidth = document.getElementById('chart').clientWidth;
-        const chartHeight = document.getElementById('chart').clientHeight;
+        const n = allData.length;
+        const { width: chartWidth, height: chartHeight } = chartSize();
         const width = chartWidth/n;
-        const f = chartHeight/(this.end == 0?1:this.end);
-        let chart = this;
-      
+        const f = this.scale();
+
         d3.select('#codeprocchartgroup')
             .attr("transform", `translate(0 ${chartHeight}) scale(1 -1)`);
-      
-        // Bars
-        {
-            let update = d3.select('#bars').selectAll('rect').data(this.allData);
-            let enter = update.enter().append('rect');
-            update.merge(enter)
-                .attr('x', (d,i) => i*width)//yaxisWidth+xScale(d.year))
-                .attr('width', width)//xScale.bandwidth())
-                .attr('y', d => (this.end-d.end)*f)
-                .attr('height', d=>(d.end-d.start)*f)
-                // .on('mouseover', function (d, i) {
-                //     d3.select(this).style("stroke", "red");
-                //     let idx = chart.atEvent(d, playback);
-                //     markText(idx, idx+1);
-                // })
-                // .on('mouseout', function (d, i) {
-                //     d3.select(this).style("stroke", "steelblue");
-                // })
-            ;
-            update.exit().remove();
-        }
-      
-        // Start bars
-        {
-            let update = d3.select('#barsstart').selectAll('rect').data(this.allData);
-            let enter = update.enter().append('rect');
-            update.merge(enter)
-                .attr('x', (d,i) => i*width)//yaxisWidth+xScale(d.year))
-                .attr('width', width)//xScale.bandwidth())
-                .attr('y', d => (this.end-d.start)*f)
-                .style('stroke', 'red')
-                .style('stroke-width', '0.5')
-                .attr('height', d=>0.5)
-            ;
-            update.exit().remove();
-        }
-      
-        // End bars
-        {
-            let update = d3.select('#barsend').selectAll('rect').data(this.allData);
-            let enter = update.enter().append('rect');
-            update.merge(enter)
-                .attr('x', (d,i) => i*width)
-                .attr('width', width)
-                .attr('y', d => (this.end-d.end)*f)
-                .style('stroke', 'red')
-                .style('stroke-width', '0.5')
-                .attr('height', 0.5)
-            ;
-            update.exit().remove();
-        }
-      
-        // Compilable
+
+        // One bar per character, spanning the events it existed for, with red ticks where it was typed and deleted.
+        const bars = (group: string) => d3.select(group).selectAll<SVGRectElement, Change>('rect').data(allData).join('rect')
+            .attr('x', (_d, i) => i*width)
+            .attr('width', width);
+        bars('#bars')
+            .attr('y', d => (this.end-d.end)*f)
+            .attr('height', d => (d.end-d.start)*f);
+        bars('#barsstart')
+            .attr('y', d => (this.end-d.start)*f)
+            .style('stroke', 'red')
+            .style('stroke-width', '0.5')
+            .attr('height', 0.5);
+        bars('#barsend')
+            .attr('y', d => (this.end-d.end)*f)
+            .style('stroke', 'red')
+            .style('stroke-width', '0.5')
+            .attr('height', 0.5);
+
+        // Whether each state compiled, as a strip down the left edge.
         if (df.at(0)['X-Compilable']) {
-            let update = d3.select('#compilable').selectAll('rect').data(df);
-            let enter = update.enter().append('rect');
-            update.merge(enter)
+            const colour = (row: any) => row['X-Compilable']==1 ? 'lightgreen' : 'red';
+            d3.select('#compilable').selectAll('rect').data(df.toArray()).join('rect')
                 .attr('x', 0)
                 .attr('width', 0.5)
-                .attr('y', (d,i) => (this.end-i)*f)
+                .attr('y', (_d, i) => (this.end-i)*f)
                 .attr('height', 0.5)
-                // .style('stroke', d => d.compilable ? 'lightgreen' : 'red')
-                // .style('fill', d => d.compilable ? 'lightgreen' : 'red')
-                .style('stroke', d => d['X-Compilable']==1 ? 'lightgreen' : 'red')
-                .style('fill', d => d['X-Compilable']==1 ? 'lightgreen' : 'red')
-                .style('stroke-width', '3.5')
-            ;
-            update.exit().remove();
+                .style('stroke', colour)
+                .style('fill', colour)
+                .style('stroke-width', '3.5');
         } else {
             console.log('Compilation information is not available');
-
-            
         }
-      
-        //------------------------------------------------------------
-        // Okay, we've rendered the chart. Now convert it to an image
-        // for performance.
-        //------------------------------------------------------------
-        svgAsPngUri(document.getElementById("chart"), {"excludeUnusedCss": true}).then(uri => {
-        // svgAsPngUri(document.getElementById("chart"), "chart.png").then(uri => {
-            
-            d3.select('#bars').selectAll('*').remove();
-            d3.select('#barsstart').selectAll('*').remove();
-            d3.select('#barsend').selectAll('*').remove();
-            d3.select('#compilable').selectAll('*').remove();
-            this.uri = uri;
 
-            const chartWidth = document.getElementById('chart').clientWidth;
-            const chartHeight = document.getElementById('chart').clientHeight;
-            let enter = d3.select('#codeprocimage')
+        // Swap the thousands of rects for a single image of them, so redrawing the playbar stays fast.
+        svgAsPngUri(chartElement(), { excludeUnusedCss: true }).then(uri => {
+            for (const group of ['#bars', '#barsstart', '#barsend', '#compilable']) d3.select(group).selectAll('*').remove();
+            const { width, height } = chartSize();
+            d3.select('#codeprocimage')
                 .selectAll('image')
                 .data([uri])
                 .enter()
                 .append("svg:image")
-                .attr("transform", `translate(0 ${chartHeight}) scale(1 -1)`)
+                .attr("transform", `translate(0 ${height}) scale(1 -1)`)
                 .attr('x', 0)
                 .attr('y', 0)
-                .attr('width', chartWidth)
-                .attr('height', chartHeight)
-                .attr("xlink:href", uri)
-            ;
-            
+                .attr('width', width)
+                .attr('height', height)
+                .attr("xlink:href", uri);
         });
         onSaved(true);
-        this.saved = true;
+    }
+
+    /** Pixels per event on the y axis. */
+    private scale() {
+        return chartSize().height / (this.end == 0 ? 1 : this.end);
     }
 
     updatePlaybar(value: number) {
-        const chartWidth = document.getElementById('chart').clientWidth;
-        const chartHeight = document.getElementById('chart').clientHeight;
-        const f = chartHeight/(this.end == 0?1:this.end);
-        this.playbar = [value];
-        let update = d3.select('#playbarg').selectAll('rect')
-            .data(this.playbar);
-        let enter = update.enter();
-        enter = enter
-            .append('rect');
-
-        // console.log(this.end)
-        // console.log(f)
-
-        update.merge(enter)
+        const f = this.scale();
+        d3.select('#playbarg').selectAll('rect').data([value]).join('rect')
             .attr('id', 'playbar')
             .attr('x', 0)
-            .attr('width', chartWidth)
+            .attr('width', chartSize().width)
             .attr('y', d => (this.end-d)*f)
             .attr('height', 1.5)
             .style('stroke', '#EDBB99')
-            .style('fill', '#EDBB99')
-        ;
-        update.exit().remove();
+            .style('fill', '#EDBB99');
     }
-
-    // rerender() {
-    //     const chartWidth = document.getElementById('chart').clientWidth;
-    //     const chartHeight = document.getElementById('chart').clientHeight;
-    //     let enter = d3.select('#codeprocimage')
-    //         .selectAll('image')
-    //         .data([this.uri])
-    //         .enter()
-    //         .append("svg:image")
-    //         .attr("transform", `translate(0 ${0}) scale(1 1)`)
-    //         .attr('x', 0)
-    //         .attr('y', 0)
-    //         .attr('width', chartWidth)
-    //         .attr('height', chartHeight)
-    //         .attr("xlink:href", this.uri)
-    //     ;
-    // }
-
-    // Get the index of a change at event i
-    atEvent(change: Change, i: number) {
-        if (!change.isin(i)) return -1;
-        let c = this.head;
-        let j = 0;
-        while (c != null) {
-            if (c == change) {
-                return j;
-            }
-            if (c.isin(i)) {
-                j++;
-            }
-            c = c.next;
-        }
-        throw 'Unexpected';
-    }
-      
-    //   Chart.prototype.getStatistics = function() {
-    //     // // Statistics
-    //     // let c = this.head;
-    //     // let total = 0;
-    //     // let deleted = 0;
-    //     // while (c != null) {
-    //     //   total++;
-    //     //   if (c.end > -1) deleted++;
-    //     //   c = c.next;
-    //     // }
-    //     // console.log(`${deleted}/${total}`);
-    //   }
-      
-    //   Chart.prototype.printAll = function() {
-    //     let c = this.head;
-    //     let temp = '';
-    //     while (c != null) {
-    //       temp += c.s;
-    //       c = c.next;
-    //     }
-    //     console.log(temp);
-    //   }
-      
-    //   Chart.prototype.printFinal = function() {
-    //     let temp = '';
-    //     for (let i = 0; i < this.arr.length; ++i) {
-    //       temp += this.arr[i].s;
-    //     }
-    //     console.log(temp);
-    //   }
-      
 }
 
-export default function CodeProcess({selectionDf, playback, chart}: {selectionDf: IDataFrame, playback: number, chart: React.MutableRefObject<any>}) {
+const chartElement = () => document.getElementById('chart')!;
+const chartSize = () => ({ width: chartElement().clientWidth, height: chartElement().clientHeight });
+
+export default function CodeProcess({selectionDf, playback}: {selectionDf: IDataFrame | undefined, playback: number}) {
     const [ saved, setSaved ] = useState(false)
-    const saving = useRef(false)
+    const chart = useRef<Chart | null>(null)
 
     useEffect(() => {
-        // console.log(selectionDf)
-        if (selectionDf == null || saving.current == true) return
-        // if (chart.current == null) {
-            // saving.current = true
-            // setSaved(false)
-            chart.current = new Chart();
-            d3.select('#codeprocimage').selectAll('*').remove();
-            
-            if (selectionDf.count() > 0) {
-                chart.current.create(selectionDf, setSaved);
-                // saving.current = false
-            } else {
-                d3.select('#bars').selectAll('*').remove();
-                d3.select('#barsstart').selectAll('*').remove();
-                d3.select('#barsend').selectAll('*').remove();
-                // saving.current = false
-                return;
-            }
-            
-        // } else if (chart.current.saved) {
-            // chart.current.rerender()
-            // chart.current.updatePlaybar(playback);
-            // setSaved(true)
-        // }
-        // chart.current.updatePlaybar(playback);
+        if (selectionDf == null) return
+        chart.current = new Chart();
+        d3.select('#codeprocimage').selectAll('*').remove();
+        if (selectionDf.count() > 0) {
+            chart.current.create(selectionDf, setSaved);
+        } else {
+            d3.select('#bars').selectAll('*').remove();
+            d3.select('#barsstart').selectAll('*').remove();
+            d3.select('#barsend').selectAll('*').remove();
+        }
     }, [selectionDf])
-      
+
     useEffect(() => {
         if (chart.current != null && saved) {
             chart.current.updatePlaybar(playback);
         }
     }, [playback, saved])
-      
-    
+
     return (
         <div id="Charts">
-          <svg className="chart" id="chart">
+          <svg id="chart">
             <g id="codeprocchartgroup">
               <g id="bars"></g>
               <g id="barsstart"></g>

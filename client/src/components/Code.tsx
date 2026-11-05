@@ -1,112 +1,65 @@
 import MonacoEditor from '@monaco-editor/react';
-import { useEffect, useState, useRef } from 'react';
-import *  as monaco from 'monaco-editor';
+import type { editor, IRange } from 'monaco-editor';
+import { MutableRefObject, useEffect, useRef } from 'react';
+import { CodeHighlight, Edit } from '../utils/types';
 
 import "../css/code.css"
-import React from 'react';
 
-export default function Code({codeStates, playback, task, edits, hoverHighlights, editorRef, height="65vh"}) {
-    const [currentCodeState, setCurrentCodeState] = useState("") 
+const OPTIONS: editor.IStandaloneEditorConstructionOptions = {
+    automaticLayout: true,
+    readOnly: true,
+    minimap: { enabled: false },
+    colorDecorators: true,
+};
 
-    // const editorRef = useRef(null);
-
-    function handleEditorDidMount(editor, monaco) {
-        editorRef.current = editor;
-    } 
+/**
+ * The code at the current state, with the edit that produced it highlighted (and any `hoverHighlights`, e.g. the
+ * code under the hovered tree node). Monaco itself is loaded by @monaco-editor/react; only its types are imported.
+ */
+export default function Code({ codeStates, playback, edits, hoverHighlights, editorRef, height = "65vh" }: {
+    codeStates: string[];
+    playback: number;
+    edits: Edit[];
+    hoverHighlights: CodeHighlight[];
+    editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>;
+    height?: string;
+}) {
+    const code = codeStates[playback] ?? "";
+    const decorations = useRef<string[]>([]);
 
     useEffect(() => {
-    if (codeStates.length > 0) {
-        setCurrentCodeState(codeStates[playback])
-    }
-    }, [codeStates, playback])
+        const ed = editorRef.current;
+        const edit = edits[playback];
+        if (!ed || !edit) return;
+        ed.setValue(code);
 
-    useEffect(() => {
-        if (edits && editorRef.current != null) {
-            const lastEdit = edits.current[playback];
-            const { lineNumber, column } = editorRef.current.getModel().getPositionAt(lastEdit.location);
-            const endLocation = editorRef.current.getModel().getPositionAt(lastEdit.location + lastEdit.insertText.length);
+        const model = ed.getModel()!;
+        const start = model.getPositionAt(edit.location);
+        const end = model.getPositionAt(edit.location + edit.insertText.length);
+        const range = (startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): IRange =>
+            ({ startLineNumber, startColumn, endLineNumber, endColumn });
 
-            // console.log(lastEdit.location)
-            // console.log(lastEdit.location + lastEdit.insertText.length)
-            // console.log(lineNumber, column, endLocation["lineNumber"], endLocation["column"])
+        const editDecoration: editor.IModelDeltaDecoration = edit.insertText.length > 0
+            ? { range: range(start.lineNumber, start.column, end.lineNumber, end.column), options: { className: "insert", zIndex: 1 } }
+            : { range: range(start.lineNumber, start.column - 1, start.lineNumber, start.column), options: { className: "delete" } };
 
-            const codeHighlights: Array<any> = []
+        const hovered = hoverHighlights[0];
+        ed.revealPositionInCenter(hovered
+            ? { lineNumber: hovered.startLineNumber, column: hovered.startColumn }
+            : start);
 
-            // console.log(hoverHighlights)
-
-            hoverHighlights.forEach(highlight => {
-                codeHighlights.push({
-                    range: new monaco.Range(
-                        highlight.startLineNumber,
-                        highlight.startColumn,
-                        highlight.endLineNumber,
-                        highlight.endColumn
-                    ),
-                    options: {
-                        isWholeLine: false,
-                        className: "highlightHovered",
-                        zIndex: 2
-                    }
-                })
-            });
-            const insertEvent = {
-                range: new monaco.Range(
-                    lineNumber,
-                    column,
-                    endLocation["lineNumber"],
-                    endLocation["column"]
-                ),
-                options: {
-                    isWholeLine: false,
-                    className: "insert",
-                    zIndex: 1
-                }
-            }
-            const deleteEvent = {
-                range: new monaco.Range(
-                    lineNumber,
-                    column - 1,
-                    lineNumber,
-                    column
-                ),
-                options: {
-                    isWholeLine: false,
-                    className: "delete"
-                }
-            }
-            const highlightRow = {
-                range: new monaco.Range(
-                    lineNumber,
-                    0,
-                    lineNumber,
-                    0
-                ),
-                options: {
-                    isWholeLine: true,
-                    className: "hightlightRow",
-                    marginClassName: "hightlightRow"
-                }
-            };
-            const editEvent = lastEdit.insertText.length > 0 ? insertEvent : deleteEvent;
-    
-            editorRef.current.setValue(currentCodeState);
-            if (hoverHighlights.length == 0) { // || Math.abs(hoverHighlights[0].startLineNumber - lineNumber) < 18) {
-                editorRef.current.revealPositionInCenter({ lineNumber: lineNumber, column: column });
-            } else {
-                editorRef.current.revealPositionInCenter({ lineNumber: hoverHighlights[0].startLineNumber, column: hoverHighlights[0].startColumn });
-            }
-    
-            const combinedHighlights = codeHighlights.concat([highlightRow, editEvent]);
-            editorRef.current.deltaDecorations([], combinedHighlights);
-        }
-    }, [currentCodeState, hoverHighlights])
-
-    var options = {
-        automaticLayout: true,
-        readOnly: true,
-        minimap: { enabled: false },
-        colorDecorators: true,
-    }
+        decorations.current = ed.deltaDecorations(decorations.current, [
+            ...hoverHighlights.map(h => ({
+                range: range(h.startLineNumber, h.startColumn, h.endLineNumber, h.endColumn),
+                options: { className: "highlightHovered", zIndex: 2 },
+            })),
+            {
+                range: range(start.lineNumber, 0, start.lineNumber, 0),
+                options: { isWholeLine: true, className: "highlightRow", marginClassName: "highlightRow" },
+            },
+            editDecoration,
+        ]);
+    }, [code, playback, edits, hoverHighlights]);
 
     return (
         <div className="block min-w-full h-fit overflow-none border-solid border-2 border-gray-200 rounded-sm p-2 z-40">
@@ -114,12 +67,11 @@ export default function Code({codeStates, playback, task, edits, hoverHighlights
                 <MonacoEditor
                     height={height}
                     defaultLanguage='python'
-                    value={currentCodeState}
-                    options={options}
-                    onMount={handleEditorDidMount}
+                    value={code}
+                    options={OPTIONS}
+                    onMount={ed => { editorRef.current = ed; }}
                 />
             </div>
         </div>
     )
-
 }
