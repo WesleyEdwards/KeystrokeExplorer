@@ -1,8 +1,18 @@
-# React + Vite
+# KeystrokeExplorer client
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite app for exploring ProgSnap2 keystroke logs: replay a student's code, and view the parse trees
+the server builds for every code state.
 
-Currently, two official plugins are available:
+```sh
+npm install
+npm run dev       # http://localhost:5173
+npm run build     # production build in dist/
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+`VITE_BACKEND_URL` sets the server the app calls:
+
+- `.env.development` (used by `npm run dev`): `http://localhost:8080`, i.e. `../server` running locally.
+- `.env.production` (used by `npm run build`): set it to the deployed server's URL. Left empty, the app
+  calls the server on its own origin.
+
+Put machine-specific overrides in `.env.development.local` / `.env.production.local` (git-ignored).

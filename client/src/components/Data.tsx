@@ -9,11 +9,24 @@ import RightOuterLayer from "./RightOuterLayer";
 import Code from "./Code";
 import { Node, getHeight, getSize } from "../utils/Node";
 
-import { AstBuilder, AstNode, AstGenerator } from "../ast";
-import { TemporalHierarchy } from "../temporalHierarchy";
 import { json } from "d3";
 import { Edit, CodeHighlight } from "../utils/types";
 
+
+/** Interprets a ProgSnap2 X-Compilable cell; null when the dataset has no value, so the server decides. */
+const parseCompilable = (value: unknown): boolean | null => {
+    if (value === true || value === 1 || value === "1" || value === "true" || value === "True") return true;
+    if (value === false || value === 0 || value === "0" || value === "false" || value === "False") return false;
+    return null;
+};
+
+/** Reduces a ProgSnap2 edit row to what the server's /buildTrees endpoint needs. */
+const toServerEdit = (row: any) => ({
+    location: Number(row.SourceLocation) || 0,
+    insertText: row.InsertText != null ? String(row.InsertText) : "",
+    deleteText: row.DeleteText != null ? String(row.DeleteText) : "",
+    compilable: parseCompilable(row["X-Compilable"]),
+});
 
 export default function Data() {
     const [subject, setSubject] = useState<string | null>("");
@@ -45,7 +58,6 @@ export default function Data() {
 
     const [ hoverHighlights, setHoverHighlights ] = useState<Array<CodeHighlight>>([])
 
-    const temporalHierarchy = useRef<TemporalHierarchy>()
 
     const abortController = useRef(new AbortController());
 
@@ -124,11 +136,6 @@ export default function Data() {
         const editsDf = await convertSqliteToDataFrame(file, "assignment_0", "student");
         return editsDf;
     };
-
-    useEffect(() => {
-        AstBuilder.setup()
-        temporalHierarchy.current = new TemporalHierarchy()
-    }, [])
 
     useEffect(() => {
         if (filteredFile != null && filteredFile != undefined) {
@@ -256,37 +263,37 @@ export default function Data() {
         // setPrecompiledTrees(undefined)
         const startTime = Date.now();
         console.log("Fetching trees")
-        const postData = JSON.stringify({ data: selection.toCSV() });
+        const first = selection.first();
+        const postData = JSON.stringify({
+            subjectId: String(first.SubjectID ?? ""),
+            assignmentId: String(first.AssignmentID ?? ""),
+            codeStateSection: String(first.CodeStateSection ?? ""),
+            edits: selection.toArray().map(toServerEdit),
+        });
         const signal = abortController.current.signal;
         try {
-            await fetch(`${import.meta.env.VITE_BACKEND_URL}/buildTrees`, {
-                method: "post",
+            const result = await fetch(`${import.meta.env.VITE_BACKEND_URL}/buildTrees`, {
+                method: "POST",
                 headers: {
-                  'Content-type':'text/csv',   
-                  'Accept-Encoding':'gzip'
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
                 },
                 body: postData,
                 signal,
-              })
-              .then(async result => {
-                    console.log(result.ok)
-                    if (!result.ok) {
-                        throw new Error("Something went wrong");
-                    }
-                    const text = await result.text();
-                    console.log(text)
-                    const parsed = JSON.parse(text);
-                    return parsed;
-                })
-                .then(trees => {
-                    const key = Object.keys(trees)[0]
-                    setPrecompiledTrees(trees[key])
-                    makeTid2Node(trees[key])
-                    pruneTrees(trees[key])
-                })  
-            console.log(`Finished fetch in ${Date.now()-startTime} ms`)    
-        } catch ({ name, message }) {
-            if (name != "AbortError") {
+            });
+            if (!result.ok) {
+                // The server describes the problem in an LSError body: { http, detail, message }.
+                const error = await result.json().catch(() => null);
+                throw new Error(error?.message || error?.detail || `Server responded ${result.status}`);
+            }
+            const response: { key: string, successRate: number, trees: Node[] } = await result.json();
+            setPrecompiledTrees(response.trees)
+            makeTid2Node(response.trees)
+            pruneTrees(response.trees)
+            console.log(`Built ${response.trees.length} trees for ${response.key} (${response.successRate}% with trees) in ${Date.now()-startTime} ms`)
+        } catch (error) {
+            if (error?.name != "AbortError") {
+                console.error("Failed to build trees:", error)
                 setPrecompiledTrees(undefined)
                 setFetchSuccess(false)
             }

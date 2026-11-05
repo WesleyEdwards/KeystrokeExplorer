@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react"
 import * as d3 from "d3";
-import { AstNode, AstTemporalGenerator } from '../ast';
 import { Node } from "../utils/Node";
 import '../css/tree.css'
 import mapNodeNames from "../utils/mapNodeNames"
