@@ -40,8 +40,6 @@ public class Node {
     public boolean newChildrenChanged = false;
     public boolean moved = false;
 
-    public boolean failure = false;
-
     public int state;
 
     private final String text;

@@ -15,7 +15,7 @@ import java.util.IdentityHashMap
  */
 class TreeStore private constructor(
     val key: String,
-    val successRate: Double,
+    val coverage: Coverage,
     private val roots: IntArray,
     private val ids: IntArray,
     private val nameIndex: IntArray,
@@ -111,7 +111,7 @@ class TreeStore private constructor(
         private fun Int.orNull(): Int? = if (this < 0) null else this
 
         /** Copies [trees] (one per state) out of the reconstruction's object graph. */
-        fun from(key: String, successRate: Double, trees: List<Node>): TreeStore {
+        fun from(key: String, coverage: Coverage, trees: List<Node>): TreeStore {
             // Assign an index to every distinct node, parents before children.
             val index = IdentityHashMap<Node, Int>()
             val nodes = ArrayList<Node>()
@@ -191,7 +191,7 @@ class TreeStore private constructor(
 
             fun Map<String, Int>.toArray() = Array(size) { "" }.also { arr -> forEach { (k, v) -> arr[v] = k } }
             return TreeStore(
-                key, successRate, roots, ids, nameIndex, nameIds.toArray(), textIndex, textIds.toArray(), starts, lengths,
+                key, coverage, roots, ids, nameIndex, nameIds.toArray(), textIndex, textIds.toArray(), starts, lengths,
                 flags, tparents, dparents, tchilds, dchilds, childStart, childCount, childList, tidIndex, tidState,
             )
         }

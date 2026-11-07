@@ -58,7 +58,8 @@ class GoldenTreesTest {
     private fun digest(request: BuildTreesRequest): List<String> = runBlocking {
         val result = fullTrees(request)
         val sha = MessageDigest.getInstance("SHA-256")
-        listOf("# key=${result.key} successRate=${result.successRate} states=${result.trees.size}") +
+        val (parsed, bridged, noTree) = result.coverage
+        listOf("# key=${result.key} parsed=$parsed bridged=$bridged noTree=$noTree states=${result.trees.size}") +
             result.trees.mapIndexed { i, tree ->
                 val hash = sha.digest(json.encodeToString(TreeNode.serializer(), tree).toByteArray())
                     .take(12).joinToString("") { "%02x".format(it) }

@@ -13,7 +13,7 @@ import '../css/tree.css'
 import mapNodeNames from "../utils/mapNodeNames"
 import { Node } from "../utils/Node";
 import { CodeHighlight } from "../utils/types";
-import { DisplayOptions, NodeInfo, StateTree, TreeSessionClient } from "../utils/treeApi";
+import { Coverage, DisplayOptions, NodeInfo, StateTree, TreeSessionClient } from "../utils/treeApi";
 import TreeSizeChart from "./TreeSizeChart";
 import CollapsibleTreeDraw from './CollapsibleTreeDraw'
 import Spinner from "./Spinner";
@@ -230,6 +230,7 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
                     <g id="links"></g>
                     <g id="nodes"></g>
                 </svg>
+                {treeSession && <CoverageLine coverage={treeSession.summary.coverage} />}
             </div>
             {showChart &&
                 <div className="h-56 border-t border-slate-200">
@@ -242,6 +243,17 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
                     />
                 </div>}
         </div>
+    )
+}
+
+/** How many of the task's states have a parsed tree, a bridging tree, or none. */
+function CoverageLine({ coverage: { parsed, bridged, noTree } }: { coverage: Coverage }) {
+    const total = parsed + bridged + noTree;
+    const part = (n: number, label: string) => `${n.toLocaleString()} ${label} (${Math.round(100 * n / total)}%)`;
+    return (
+        <p className="pointer-events-none absolute bottom-2 left-3 text-xs tabular-nums text-slate-500">
+            {total.toLocaleString()} states: {part(parsed, "parsed")} · {part(bridged, "bridged")} · {part(noTree, "no tree")}
+        </p>
     )
 }
 

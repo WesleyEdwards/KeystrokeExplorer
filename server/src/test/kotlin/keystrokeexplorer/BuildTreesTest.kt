@@ -43,6 +43,9 @@ class BuildTreesTest {
         // The finished program is valid Python 3 (f-string, print function), so the last state parses.
         assertTrue(summary.states.last().size!! > 0)
         assertEquals(false, summary.states.last().derived)
+        val (parsed, bridged, noTree) = summary.coverage
+        assertEquals(request.edits.size, parsed + bridged + noTree)
+        assertTrue(parsed > 0)
     }
 
     @Test
@@ -136,6 +139,7 @@ class BuildTreesTest {
         // Every state claimed uncompilable: no parse trees are produced at all.
         val result = fullTrees(typed("x = 1\n") { false })
         assertTrue(result.trees.all { it.name == "UNCOMPILABLE" })
+        assertEquals(Coverage(parsed = 0, bridged = 0, noTree = 6), result.coverage)
     }
 
     @Test

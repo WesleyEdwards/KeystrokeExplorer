@@ -45,10 +45,21 @@ data class TreeSessionSummary(
     val sessionId: String,
     /** `SubjectID_AssignmentID_CodeStateSection`. */
     val key: String,
-    /** Percentage (0–100) of code states whose tree derivation did not fail. Not a coverage measure. */
-    val successRate: Double,
+    /** How many states have a parsed tree, a bridging tree, or no tree. */
+    val coverage: Coverage,
     /** One entry per edit, in the same order as [BuildTreesRequest.edits]. */
     val states: List<StateSummary>,
+)
+
+/** State counts by kind of tree; they add up to the number of edits. */
+@Serializable
+data class Coverage(
+    /** States whose code parsed. */
+    val parsed: Int,
+    /** States that don't parse but got a bridging tree from their neighbours. */
+    val bridged: Int,
+    /** States with no tree. */
+    val noTree: Int,
 )
 
 @Serializable

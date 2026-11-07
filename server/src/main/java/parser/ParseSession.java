@@ -8,7 +8,7 @@ import java.util.function.Supplier;
  *
  * <p>Node ids and the shared "uncompilable" sentinel node were JVM-wide statics, so concurrent
  * requests raced on the id counter (producing duplicate ids) and mutated each other's sentinel
- * (leaking {@code derived}/{@code failure} flags and temporal links between requests). A session is
+ * (leaking {@code derived} flags and temporal links between requests). A session is
  * bound to the current thread for the duration of one reconstruction, giving every request the
  * same isolated state a freshly started JVM would have.</p>
  */

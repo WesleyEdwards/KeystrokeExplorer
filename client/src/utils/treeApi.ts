@@ -20,10 +20,13 @@ export type StateSummary = {
     height: number | null;
 };
 
+/** State counts by kind of tree; they add up to the number of states. */
+export type Coverage = { parsed: number; bridged: number; noTree: number };
+
 export type TreeSessionSummary = {
     sessionId: string;
     key: string;
-    successRate: number;
+    coverage: Coverage;
     states: StateSummary[];
 };
 

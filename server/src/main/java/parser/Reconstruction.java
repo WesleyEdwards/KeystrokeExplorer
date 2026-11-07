@@ -20,7 +20,8 @@ public class Reconstruction {
 
     private TemporalHierarchy correspondance = new TemporalHierarchy();
 
-    public double successRate;
+    /** How many states parsed, got a bridging tree, or got no tree; they add up to the number of edits. */
+    public int parsedStates, bridgedStates, statesWithoutTree;
 
     /** Must be called inside {@link ParseSession#run}. */
     public Reconstruction(String label, List<KeystrokeEdit> edits) {
@@ -63,19 +64,16 @@ public class Reconstruction {
 
         deriveAllTrees();
 
-        int countFail = 0;
-        for (Node derivedTree : this.derivedTrees) {
-            if (derivedTree.failure) {
-                countFail++;
-            }
+        for (int i = 0; i < trees.size(); i++) {
+            if (derivedTrees.get(i) == Trees.uncompilable()) statesWithoutTree++;
+            else if (trees.get(i) == Trees.uncompilable()) bridgedStates++;
+            else parsedStates++;
         }
-        this.successRate = Math.round((derivedTrees.size() - countFail) * 1.0 / (derivedTrees.size()) * 100 * 100) / 100.0;
-        LOG.info("{}: {}% of states with trees ({}/{})",
-                label, successRate, derivedTrees.size() - countFail, derivedTrees.size());
+        LOG.info("{}: of {} states, {} parsed, {} bridged, {} without a tree",
+                label, trees.size(), parsedStates, bridgedStates, statesWithoutTree);
     }
 
     private void createCorrespondance(int i, String insertText, String deleteText, boolean compilable) {
-        String errorMessage = null;
         String src = codeStates.get(codeStates.size() - 1);
         Node tree = null;
         PythonParser.RootContext ctx = null;
@@ -148,7 +146,6 @@ public class Reconstruction {
                         this.derivedTrees.add(newTree);
                     } catch (Exception e) {
                         node.derived = true;
-                        node.failure = true;
                         this.derivedTrees.add(node);
                     }
                 }
@@ -177,8 +174,6 @@ public class Reconstruction {
         if (state == 0 || checkNodeForErrors(root, state) || exceptions.contains(label)) {
             return root;
         } else {
-            root.failure = true;
-            compiledRoot.failure = true;
             return compiledRoot;
         }
     }

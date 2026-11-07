@@ -39,7 +39,7 @@ object TreeErrors {
 class TreeSession(val id: String, val store: TreeStore) {
     val display = TreeDisplay(store)
     val summary: TreeSessionSummary by lazy {
-        TreeSessionSummary(id, store.key, store.successRate, display.summary())
+        TreeSessionSummary(id, store.key, store.coverage, display.summary())
     }
     private val lists = ConcurrentHashMap<DisplayOptions, TreeDisplay.UncollapseLists>()
 
@@ -134,7 +134,8 @@ class TreeService(private val limits: BuildLimits) {
                         )
                     }
                     val t1 = System.nanoTime()
-                    val store = TreeStore.from(request.key, reconstruction.successRate, reconstruction.derivedTrees)
+                    val coverage = Coverage(reconstruction.parsedStates, reconstruction.bridgedStates, reconstruction.statesWithoutTree)
+                    val store = TreeStore.from(request.key, coverage, reconstruction.derivedTrees)
                     val t2 = System.nanoTime()
                     val session = TreeSession(id, store).also { it.summary }
                     val t3 = System.nanoTime()

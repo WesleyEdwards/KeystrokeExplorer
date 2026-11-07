@@ -8,10 +8,11 @@ and after anything that touches tree building: the golden tests catch any change
 - [ ] **States before the first compilable one never get a tree.** The derivation only works forward from
   a compilable state, so when the starter code itself doesn't parse (e.g. stub methods with only comments
   and no `pass`), every state up to the first compilable one stays UNCOMPILABLE. In the blackjack sample
-  that is ~1,000 of 1,340 states. Options: derive backwards from the first compilable state (changes the
+  that is 1,032 of 1,340 states. Options: derive backwards from the first compilable state (changes the
   method; decide with the advisor), and/or put `pass` in starter-code stubs for future assignments.
-- [ ] **`successRate` is misleading.** It only counts states where derivation *failed*, so a log where
-  nothing parses reports 100%. Report coverage instead: parsed / derived / no tree.
+- [x] **`successRate` was misleading** (a log where nothing parses could report 100%). The server now
+  reports `coverage`: states parsed / bridged / with no tree, shown at the bottom of the Tree tab. The blackjack
+  sample: 121 parsed, 187 bridged, 1,032 no tree.
 
 ## Performance
 

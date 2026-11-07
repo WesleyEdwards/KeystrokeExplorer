@@ -78,7 +78,8 @@ shows meanwhile. If the server can't be reached, the tab says so.
 
 **States that don't compile** get a **bridging tree** when possible: a tree derived from the nearest states that
 do parse, with the text typed in between attached as *transient* nodes. Before the first state that compiles
-there is nothing to derive from, so those states have no tree, and the tab says so.
+there is nothing to derive from, so those states have no tree, and the tab says so. The line at the bottom of
+the tab counts the file's states by kind: parsed, bridged, and no tree.
 
 ### Reading the tree
 
