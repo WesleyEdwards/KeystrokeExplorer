@@ -2,13 +2,8 @@ package parser;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public class TemporalHierarchy {
-
-    // don't reset this value
-    private int nextTid = 0;
-    public List<Node> tidToNode = new ArrayList<>();
 
     // idxInLastSnapshot[i] contains the index in the last snapshot (last edit)
     // for the character currently at index i. -1 if the character was just
@@ -21,23 +16,17 @@ public class TemporalHierarchy {
     // since the last compilable event.
     public List<IndexMap> allIdxInLastCompilable = new ArrayList<>();
 
-    // Whether the last code snapshot was compilable
-    // (the AST in the last iteration existed).
+    // The parse trees of the compilable states so far.
     public List<Node> trees = new ArrayList<>();
+    // Whether each code state was compilable.
     public List<Boolean> allCompilable = new ArrayList<>();
 
-    public void temporalCorrespondence(int i, int treeNumber, String insertText, String deleteText) {
+    public void temporalCorrespondence(int i, String insertText, String deleteText) {
         // The characters before the edit keep their index, the inserted ones are new (-1), and the rest
         // shift. This is computed from the edit, not stored per character.
         final IndexMap.Edit edit = IndexMap.Edit.of(i, insertText.length(), deleteText.length(), this.idxInLastSnapshot.size());
         this.idxInLastSnapshot = edit;
         this.allIdxInLastSnapshot.add(edit);
-
-//        if (treeNumber >= 10 && treeNumber <= 15) {
-//            int sn = this.allIdxInLastSnapshot.size();
-//            List<Integer> lastMap = this.allIdxInLastSnapshot.get(sn-1);
-//            System.out.println(String.format("xyz%d (%d) ", treeNumber, lastMap.size()) + lastMap);
-//        }
 
         // If the last tree was compilable, the last compilable state is the last state.
         if (this.allCompilable.size() > 1 && (this.allCompilable.get(this.allCompilable.size() - 2))) {
@@ -58,115 +47,10 @@ public class TemporalHierarchy {
     }
 
     public void temporalHierarchy(Node tree, List<String> codeStates) {
-        // Update tid values. trees is the list of all prase trees to this point.
-        this.setTids(tree);
         if (!trees.isEmpty()) {
             this.setTparentImpl(tree, codeStates);
         }
         this.trees.add(tree);
-
-        // Set number of edits since last compilable state for each ast node
-        // Note: this currently gets the number of edits since the last snapshot only.
-        this.setNumEdits(tree);
-    }
-
-    private void setTids(Node tree) {
-        if (tree == null) {
-            return;
-        }
-
-//        if (tree.tid == -1) {
-//            tree.tid = this.nextTid;
-//            this.tidToNode.add(this.nextTid, tree);
-//            this.nextTid += 1;
-//        }
-
-        if (tree.children != null) {
-            for (Node child : tree.children) {
-                this.setTids(child);
-            }
-        }
-    }
-
-    private void setNumEdits(Node tree) {
-        // Initial program state
-        if (this.allCompilable.size() == 1 && this.allCompilable.get(0)) {
-            tree.numInserts = 0;
-            tree.numDeletes = 0;
-        }
-
-        // New temporal node
-        else if (tree.tparent == null) {
-            tree.numInserts += tree.length;
-        }
-
-        // Last program state is compilable
-        else if (this.allCompilable.get(this.allCompilable.size() - 2)) {
-            final int oldLength = tree.tparent.length;
-            final int newLength = tree.length;
-
-            tree.numInserts += Math.max(0, newLength - oldLength);
-            tree.numDeletes += Math.max(0, oldLength - newLength);
-        }
-
-        // Last program state is uncompilable
-        else {
-
-            // Find the last compilable state and the current state
-            int finalState = this.allCompilable.size() - 1;
-            int firstState = this.allCompilable.size() - 2;
-            while (!this.allCompilable.get(firstState)) {
-                firstState -= 1;
-            }
-
-            int start = tree.startIndex;
-            int end = tree.getEndInclusiveIndex();
-            // int end = tree.tparent.length + tree.tparent.startIndex - 1;
-            int oldSize = tree.tparent.length;
-
-            // Forward pass (start -> end) for deletions
-            for (int index = firstState + 1; index <= finalState; ++index) {
-                final IndexMap idxInLastSnapshot = this.allIdxInLastSnapshot.get(index);
-
-                // Shrink the start & end so they fit in the selection
-                int startIndex = Math.max(idxInLastSnapshot.indexOf(start), 0);
-                int endIndex = idxInLastSnapshot.indexOf(end);
-                while (startIndex == -1 && start < end) {
-                    start += 1;
-                    startIndex = idxInLastSnapshot.indexOf(start);
-                }
-                while (endIndex == -1 && start < end) {
-                    end -= 1;
-                    endIndex = idxInLastSnapshot.indexOf(end);
-                }
-
-                // Expand the edges so we gobble up any -1s on the edges
-                // [0, 1, 2] -> [0, 1, 2, -1, -1]
-                while ((startIndex - 1) >= 0 && idxInLastSnapshot.get(startIndex - 1) == -1) {
-                    startIndex -= 1;
-                }
-                while ((endIndex + 1) < idxInLastSnapshot.size() && idxInLastSnapshot.get(endIndex + 1) == -1) {
-                    endIndex += 1;
-                }
-
-                // The size of the selection [startIndex, endIndex]; as List.subList, an inverted range throws.
-                if (startIndex > endIndex + 1) {
-                    throw new IllegalArgumentException("fromIndex(" + startIndex + ") > toIndex(" + (endIndex + 1) + ")");
-                }
-                final int newSize = endIndex + 1 - startIndex;
-
-                tree.numInserts += Math.max(0, newSize - oldSize);
-                tree.numDeletes += Math.max(0, oldSize - newSize);
-
-                oldSize = newSize;
-                start = startIndex;
-                end = endIndex;
-            }
-        }
-
-        for (Node child : tree.children) {
-            this.setNumEdits(child);
-        }
     }
 
     /**
@@ -205,7 +89,6 @@ public class TemporalHierarchy {
             while (l >= -allCompilable.size() && !allCompilable.get(allCompilable.size()+l)) {
                 l -= 1;
             }
-//            indices = prev_start_end(curStartInPrevCoords, curEndInPrevCoords, allIdxInLastCompilable.get(allIdxInLastCompilable.size()+l), codeStates.get(codeStates.size()+l));
             int lll = l-1;
             while (lll >= -allCompilable.size() && !allCompilable.get(allCompilable.size()+lll)) {
                 lll -= 1;
@@ -223,23 +106,16 @@ public class TemporalHierarchy {
 
         // Make recursive call for all of cur's children
         for (Node n:cur.children) {
-            setTparentImpl(n, codeStates);//asts, n, allIdxInLastCompilable, allCompilable);
-        };
+            setTparentImpl(n, codeStates);
+        }
     }
 
-    void set_cur_tparent(Node prev, Node cur, int curStartInPrevCoords, int curEndInPrevCoords) {
-//        if (cur.label.equals("RootContext")) {
-//            return;
-//        }
-
-        boolean deeper = true;
+    private void set_cur_tparent(Node prev, Node cur, int curStartInPrevCoords, int curEndInPrevCoords) {
         final int pstarti = prev.startIndex;
         final int pendi = prev.startIndex + prev.length;
         final boolean contains = (pstarti <= curStartInPrevCoords && pendi >= curEndInPrevCoords);
-//        if (!prev.label.equals("RootContext") && contains) {
         if (contains) {
-            // Only set the parent if the types are the same or if one of them is an identifier
-//            if (prev.label.equals(cur.label) || (prev.type === 'Name' || cur.type === 'Name')) {
+            // Only set the parent if the types are the same.
             // Identifiers leaf nodes are always "Terminal" labels, so even though the identifier changes,
             // the label doesn't.
             if (prev.label.equals(cur.label) && prev.tchild == null) {
@@ -248,13 +124,10 @@ public class TemporalHierarchy {
                 }
                 cur.tparent = prev;
                 prev.tchild = cur;
-                cur.numInserts = prev.numInserts;
-                cur.numDeletes = prev.numDeletes;
             }
         }
         // Go deeper if the current node is smaller then the prev node to see if there
         // is a better fit.
-        // deeper = (curStartInPrevCoords >= pstarti && curEndInPrevCoords <= pendi);
         if (contains) {
             for (Node n:prev.children) {
                 set_cur_tparent(n, cur, curStartInPrevCoords, curEndInPrevCoords);
@@ -264,7 +137,6 @@ public class TemporalHierarchy {
 
     /* Return a tuple of (start, end) */
     private int[] prev_start_end(int start, int end, IndexMap idxInLastSnapshot, String codeState) {
-        int n = idxInLastSnapshot.size();
         int i = start;
         // end inclusive
         int j = end - 1;
@@ -303,24 +175,5 @@ public class TemporalHierarchy {
 
             return new int[] {prev_start, prev_end_minus_one + 1};
         }
-//        private int[] previousStartEndIndices(int start, int end, List<Integer> lastCompilable) {
-//        // Use the last snapshot to find the old indicies
-//        while (start < end && start < lastCompilable.size() && lastCompilable.get(start) == -1) {
-//            start += 1;
-//        }
-//        while (start < end && end > 0 && lastCompilable.get(end) == -1) {
-//            end -= 1;
-//        }
-//
-//        // Get the start/end for the previous snapshot
-//        // Add `1` to the end as it moves backwards one too much
-//        final int previousStart = lastCompilable.get(start);
-//        final int previousEnd = lastCompilable.get(end) + 1;
-//
-//        if (previousStart == -1 && previousEnd == -1) {
-//            return new int[] { -1, -1 };
-//        } else {
-//            return new int[] { previousStart, previousEnd };
-//        }
     }
 }

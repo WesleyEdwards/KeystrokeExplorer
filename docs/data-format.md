@@ -66,15 +66,15 @@ Python version, while the server's grammar is its own Python 3 grammar, so the t
 `.sqlite` and `.db` files, as recorded by an editor plugin, one student session per file. The subject is the
 file name without its extension, and the assignment is always `assignment`.
 
-The app reads three tables:
+The app reads two tables:
 
 | Table | Columns read | Becomes |
 |---|---|---|
 | `ProjectFiles` | the first three columns, in order: id, path, initial content | One `X-FileInit`-style row per file, inserting its initial content at the start, with timestamp 0. The path (without a leading `/`) is the `CodeStateSection`. |
 | `Edits` | `id`, `insertText`, `deleteText`, `sourceLocation`, `clientTimestamp`, `projectFile`, `reverted` | `File.Edit` rows for the file `projectFile` refers to. `reverted` goes into `X-Metadata`; reverted edits are still replayed. |
-| `UserActions` | `id`, `clientTimestamp`, `name`, `metadata` | `X-UserAction` rows, which replay ignores. |
 
-Edits and actions are sorted by `clientTimestamp` (then `sourceLocation`), which is treated as milliseconds.
+Edits are sorted by `clientTimestamp` (then `sourceLocation`), which is treated as milliseconds. Other tables,
+such as `UserActions`, are not read.
 The conversion mirrors `convert_sqlite.py`, the script that exports these logs to ProgSnap2 CSV.
 
 SQLite files are read with [sql.js](https://sql.js.org/), whose WebAssembly binary is served from

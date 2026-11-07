@@ -1,219 +1,41 @@
-import initSqlJs, { Database } from "sql.js";
-import { isEditRow, LogRow } from "./progsnap2";
+import initSqlJs from "sql.js";
+import { LogRow } from "./progsnap2";
 
-// Mirrors the dynamicTyping logic of the CSV loader (utils/progsnap2.ts):
-// EventID, SourceLocation, ClientTimestamp stay as numbers; everything else is a string.
-const NUMERIC_COLUMNS = new Set([
-  "EventID",
-  "SourceLocation",
-  "ClientTimestamp",
-]);
+/**
+ * Reads a SQLite edit log into ProgSnap2 edit rows, as the CSV loader produces them: one row per file inserting
+ * its initial content, then every edit ordered by timestamp. The conversion follows `convert_sqlite.py`.
+ */
+export async function convertSqliteToRows(file: File, assignmentId: string, subjectId: string): Promise<LogRow[]> {
+    // sql.js loads its WASM from public/.
+    const SQL = await initSqlJs({ locateFile: () => "/sql-wasm.wasm" });
+    const db = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
+    const query = (sql: string) => db.exec(sql)[0]?.values ?? [];
 
-function coerce(col: string, value: string | null): string | number | null {
-  if (value === null || value === "") return NUMERIC_COLUMNS.has(col) ? null : "";
-  if (NUMERIC_COLUMNS.has(col)) {
-    const n = Number(value);
-    return isNaN(n) ? value : n;
-  }
-  return value;
-}
-
-// ---------------------------------------------------------------------------
-// Row builders — mirror prog_snap_2.py exactly
-// ---------------------------------------------------------------------------
-
-const HEADERS = [
-  "",
-  "EventID",
-  "SubjectID",
-  "AssignmentID",
-  "CodeStateSection",
-  "EventType",
-  "SourceLocation",
-  "EditType",
-  "InsertText",
-  "DeleteText",
-  "X-Metadata",
-  "ClientTimestamp",
-  "ToolInstances",
-  "CodeStateID",
-];
-
-function makeRow(values: (string | number | null)[]): Record<string, string | number | null> {
-  const row: Record<string, string | number | null> = {};
-  HEADERS.forEach((h, i) => {
-    row[h] = coerce(h, values[i] == null ? null : String(values[i]));
-  });
-  return row;
-}
-
-function codeStateSection(rawPath: string): string {
-  return rawPath.startsWith("/") ? rawPath.slice(1) : rawPath;
-}
-
-function rowFromFileInit(
-  file: { id: number; path: string; initialContent: string },
-  assignmentId: string,
-  studentName: string
-): Record<string, string | number | null> {
-  return makeRow([
-    "",
-    file.id,
-    studentName,
-    assignmentId,
-    codeStateSection(file.path),
-    "File.Edit",
-    "0",
-    "",
-    file.initialContent,
-    "",
-    "FileInit",
-    "0",
-    "",
-    "",
-    "",
-  ]);
-}
-
-function rowFromEdit(
-  edit: { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; reverted: number },
-  filePath: string,
-  assignmentId: string,
-  studentName: string
-): Record<string, string | number | null> {
-  return makeRow([
-    "",
-    edit.id,
-    studentName,
-    assignmentId,
-    codeStateSection(filePath),
-    "File.Edit",
-    edit.sourceLocation,
-    "",
-    edit.insertText,
-    edit.deleteText,
-    `reverted: ${edit.reverted}`,
-    edit.clientTimestamp,
-    "",
-    codeStateSection(filePath),
-  ]);
-}
-
-function rowFromAction(
-  action: { id: number; clientTimestamp: number; name: string; metadata: string },
-  assignmentId: string,
-  studentName: string
-): Record<string, string | number | null> {
-  return makeRow([
-    "",
-    action.id,
-    studentName,
-    assignmentId,
-    "",
-    "X-UserAction",
-    -1,
-    action.name,
-    "",
-    "",
-    action.metadata,
-    action.clientTimestamp,
-    "",
-    "",
-    action.id,
-  ]);
-}
-
-// ---------------------------------------------------------------------------
-// Main conversion — mirrors convert_sqlite.py
-// ---------------------------------------------------------------------------
-
-function convertDb(
-  db: Database,
-  assignmentName: string,
-  studentName: string
-): Record<string, string | number | null>[] {
-  const rows: Record<string, string | number | null>[] = [];
-
-  // Read ProjectFiles
-  const filesResult = db.exec("SELECT * FROM ProjectFiles");
-  const files: Record<number, { id: number; path: string; initialContent: string }> = {};
-  if (filesResult.length > 0) {
-    for (const row of filesResult[0].values) {
-      const [id, path, initialContent] = row as [number, string, string];
-      files[id] = { id, path, initialContent: initialContent ?? "" };
+    const paths = new Map<number, string>();
+    const rows: LogRow[] = [];
+    const files = query("SELECT * FROM ProjectFiles") as [number, string, string | null][];
+    files.sort((a, b) => a[0] - b[0]);
+    for (const [id, path, initialContent] of files) {
+        const section = path.replace(/^\//, "");
+        paths.set(id, section);
+        rows.push({
+            EventID: id, SubjectID: subjectId, AssignmentID: assignmentId, CodeStateSection: section,
+            EventType: "File.Edit", SourceLocation: 0, InsertText: initialContent ?? "", DeleteText: "",
+            "X-Metadata": "FileInit", ClientTimestamp: 0,
+        });
     }
-  }
 
-  // Read Edits
-  const editsResult = db.exec("SELECT id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, reverted FROM Edits");
-  type EditRow = { id: number; insertText: string; deleteText: string; sourceLocation: number; clientTimestamp: number; projectFileId: number; reverted: number };
-  const editRows: EditRow[] = [];
-  if (editsResult.length > 0) {
-    for (const row of editsResult[0].values) {
-      const [id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, reverted] = row as [number, string, string, number, number, number, number];
-      editRows.push({ id, insertText: insertText ?? "", deleteText: deleteText ?? "", sourceLocation, clientTimestamp, projectFileId: projectFile, reverted });
+    const edits = query("SELECT id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, reverted FROM Edits") as
+        [number, string | null, string | null, number, number, number, number][];
+    edits.sort((a, b) => a[4] !== b[4] ? a[4] - b[4] : a[3] - b[3]);
+    for (const [id, insertText, deleteText, sourceLocation, clientTimestamp, projectFile, reverted] of edits) {
+        rows.push({
+            EventID: id, SubjectID: subjectId, AssignmentID: assignmentId, CodeStateSection: paths.get(projectFile) ?? "",
+            EventType: "File.Edit", SourceLocation: sourceLocation, InsertText: insertText ?? "", DeleteText: deleteText ?? "",
+            "X-Metadata": `reverted: ${reverted}`, ClientTimestamp: clientTimestamp,
+        });
     }
-  }
 
-  // Read UserActions
-  type ActionRow = { id: number; clientTimestamp: number; name: string; metadata: string };
-  const actionRows: ActionRow[] = [];
-  const actionsResult = db.exec("SELECT id, clientTimestamp, name, metadata FROM UserActions");
-  if (actionsResult.length > 0) {
-    for (const row of actionsResult[0].values) {
-      const [id, clientTimestamp, name, metadata] = row as [number, number, string, string];
-      actionRows.push({ id, clientTimestamp, name: name ?? "", metadata: metadata ?? "" });
-    }
-  }
-
-  // FileInit rows (one per file, timestamp=0 — mirrors convert_sqlite.py)
-  for (const file of Object.values(files)) {
-    rows.push(rowFromFileInit(file, assignmentName, studentName));
-  }
-
-  // Edit + Action rows, sorted by (clientTimestamp, sourceLocation) — mirrors convert_sqlite.py
-  const combined: { clientTimestamp: number; sourceLocation: number; row: Record<string, string | number | null> }[] = [
-    ...editRows.map(e => ({
-      clientTimestamp: e.clientTimestamp,
-      sourceLocation: e.sourceLocation,
-      row: rowFromEdit(e, files[e.projectFileId]?.path ?? "", assignmentName, studentName),
-    })),
-    ...actionRows.map(a => ({
-      clientTimestamp: a.clientTimestamp,
-      sourceLocation: -1,
-      row: rowFromAction(a, assignmentName, studentName),
-    })),
-  ];
-  combined.sort((a, b) =>
-    a.clientTimestamp !== b.clientTimestamp
-      ? a.clientTimestamp - b.clientTimestamp
-      : a.sourceLocation - b.sourceLocation
-  );
-  for (const { row } of combined) rows.push(row);
-
-  return rows;
-}
-
-// ---------------------------------------------------------------------------
-// Public API — matches what handleFileChange produces
-// ---------------------------------------------------------------------------
-
-/** Reads a SQLite edit log into ProgSnap2 edit rows, as the CSV loader produces them. */
-export async function convertSqliteToRows(
-  file: File,
-  assignmentName: string,
-  studentName: string
-): Promise<LogRow[]> {
-  // sql.js loads its WASM from public/.
-  const SQL = await initSqlJs({
-    locateFile: () => "/sql-wasm.wasm",
-  });
-
-  const buffer = await file.arrayBuffer();
-  const db = new SQL.Database(new Uint8Array(buffer));
-
-  const allRows = convertDb(db, assignmentName, studentName);
-  db.close();
-
-  return allRows.filter(isEditRow);
+    db.close();
+    return rows;
 }

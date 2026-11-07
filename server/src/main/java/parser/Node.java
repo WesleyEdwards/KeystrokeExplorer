@@ -3,7 +3,6 @@ package parser;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * IDs are set depth-first from left to right (in order of children).
@@ -24,18 +23,12 @@ public class Node {
     public Node dparent = null;
     public Node dchild = null;
 
-    public int numInserts = 0;
-    public int numDeletes = 0;
-
     public int id;
     public final String label;
     public int startIndex;
     public int length;
     public final List<Node> children;
     public Node parent = null;
-    public Node prunedParent = null;
-//    public int tparentId = -1;
-    public boolean reference = false;
 
     public boolean isTransient = false;
     public boolean newTransient = false;
@@ -49,9 +42,6 @@ public class Node {
 
     public boolean failure = false;
 
-//    general use boolean for any analysis tasks needing to mark nodes
-    public boolean flagForAnalysis = false;
-
     public int state;
 
     private final String text;
@@ -59,10 +49,6 @@ public class Node {
     public String getText() {
         return text;
     }
-
-    private final String src;
-
-    public String task;
 
     /**
      * BASE_NODE: copies a node, sets the original node as the temporal parent
@@ -74,34 +60,9 @@ public class Node {
         INSERT_NODE,
         EXACT
     }
-    // The starting character index of the next node. This is used in
-    // pruning and reconstruction.
-//    public int nextStartIndex = -1;
 
     public Node(String label, int startIndex, int length, List<Node> children, String src) {
-        this.id = nextId();
-        this.label = label;
-
-//        if (startIndex > endIndex || endIndex-startIndex+1 != length) {
-//            throw new RuntimeException("Unexpected start/end indices");
-//        }
-        this.startIndex = startIndex;
-        this.length = length;
-        this.children = new ArrayList<>(children);
-        String text = null;
-        if (Objects.equals(label, "Terminal")) {
-            try {
-                text = src.substring(startIndex, startIndex+length);
-            } catch (Exception e) {
-                System.out.println(e);
-            }
-        }
-        this.text = text;
-        this.src = src;
-
-        for (Node child : this.children) {
-            child.parent = this;
-        }
+        this(label, startIndex, length, children, src, 0);
     }
 
     public Node(String label, int startIndex, int length, List<Node> children, String src, int state) {
@@ -109,9 +70,6 @@ public class Node {
         this.label = label;
 
         this.state = state;
-//        if (startIndex > endIndex || endIndex-startIndex+1 != length) {
-//            throw new RuntimeException("Unexpected start/end indices");
-//        }
         this.startIndex = startIndex;
         this.length = length;
         this.children = new ArrayList<>(children);
@@ -124,32 +82,9 @@ public class Node {
             }
         }
         this.text = text;
-        this.src = src;
 
         for (Node child : this.children) {
             child.parent = this;
-        }
-    }
-
-    /**
-     * Warning: this copies the ids over as well.
-     *
-     * @param copy
-     */
-    public Node(Node copy) {
-        this.id = copy.id;
-        this.label = copy.label;
-        this.startIndex = copy.startIndex;
-        this.length = copy.length;
-        this.children = new ArrayList<>();
-        this.text = copy.text;
-        this.src = null;
-        this.tparent = copy;
-
-        for (Node child : copy.children) {
-            Node newChild = new Node(child);
-            this.children.add(newChild);
-            newChild.parent = this;
         }
     }
 
@@ -160,7 +95,6 @@ public class Node {
         this.length = copy.length;
         this.children = new ArrayList<>();
         this.text = copy.text;
-        this.src = null;
         this.tparent = copy;
         this.moved = copy.moved;
         this.state = state;
@@ -217,28 +151,6 @@ public class Node {
         }
     }
 
-    public boolean isEqual(Node node) {
-        if (this == node)
-            return true;
-        boolean e = (id == node.id && startIndex == node.startIndex && length == node.length &&
-                getTparentId() == node.getTparentId() && Objects.equals(label, node.label));
-        if (!e) {
-            System.out.println("not equal: "+node.id);
-            return false;
-        }
-        for (int i = 0; i < children.size(); ++i) {
-            if (!children.get(i).isEqual(node.children.get(i))) {
-                System.out.println("not equal: "+node.id);
-                return false;
-            }
-        }
-        return true;
-    }
-
-    public String getSource() {
-        return this.src.substring(startIndex, startIndex+length);
-    }
-
     /**
      * Post-order traversal
      * @param visitor
@@ -248,45 +160,6 @@ public class Node {
             child.postOrder(visitor);
         }
         visitor.visit(this);
-    }
-
-    /**
-     * Visits all nodes that have a start index strictly
-     * after the end index of this. So, the parent of this
-     * is not included, but siblings that come after this
-     * are included.
-     * @param visitor
-     */
-    public void strictlyAfter(Visitor visitor) {
-        if (parent == null) {
-            return;
-        }
-        int i = parent.children.indexOf(this)+1;
-        for (; i < parent.children.size(); ++i) {
-            parent.children.get(i).postOrder(visitor);
-        }
-        parent.strictlyAfter(visitor);
-    }
-
-    public List<Node> getSiblings() {
-        List<Node> siblings = new ArrayList<>();
-        Node parent = this.parent;
-        if (parent == null) return siblings;
-        for (Node n:parent.children) {
-            if (n != this)
-                siblings.add(n);
-        }
-        return siblings;
-    }
-
-    /**
-     * Returns a list of nodes in depth-first order.
-     * @return
-     */
-    public List<Node> getDepthFirst() {
-        List<Node> nodes = new ArrayList<>();
-        postOrder((Node n) -> {nodes.add(n);});
-        return nodes;
     }
 
     public Node find(int id) {
@@ -303,26 +176,8 @@ public class Node {
         throw new RuntimeException("Multiple nodes with id " + id);
     }
 
-    // Iterates through each node and ensures that if each node has
-    // a temporal parent, it exists in the tparentTree.
-    public void checkTParents(final Node tparentTree) {
-        postOrder((Node n) -> {
-            final int tp = n.getTparentId();
-            if (tp != -1) {
-                if (tparentTree.find(tp) == null) {
-                    throw new RuntimeException(String.format("%d not found in tree", tp));
-                }
-            }
-        });
-    }
-
     public int getEndInclusiveIndex() {
         return this.startIndex + this.length - 1;
-    }
-
-    public void resetIds(int startId) {
-        int id = startId;
-        resetIdsImpl(id);
     }
 
     public void resetIds() {
@@ -360,13 +215,6 @@ public class Node {
          */
         public final int offset;
         public ReplacementResult(int startOffset, int lengthOffset) {
-//            if (startOffset != 0 && lengthOffset != 0) {
-//                throw new RuntimeException("length and startIndex both unexpectedly changed");
-//            }
-//            if (startOffset == 0 && lengthOffset == 0) {
-//                throw new RuntimeException("nothing unexpectedly changed");
-//            }
-
             this.startOffset = startOffset;
             this.lengthOffset = lengthOffset;
             this.offset = startOffset + lengthOffset;
@@ -414,9 +262,6 @@ public class Node {
     }
 
     public void editLength(Node editNode, int changeBy) {
-//        if (editNode.id == id) {
-//            throw new RuntimeException("Unexpectedly trying to edit the root.");
-//        }
         editLengthImpl(editNode, changeBy, null);
     }
 
@@ -428,15 +273,11 @@ public class Node {
             }
         } else {
             boolean firstChild = false;
-//            List<Node> toRemove = new ArrayList<Node>();
             for (int i = 0; i < children.size(); i++) {
                 Node child = children.get(i);
                 if (editNode.id == child.id) {
                     // We found the node to edit,
                     child.length += changeBy;
-//                    if (child.length <= 0) {
-//                        toRemove.add(child);
-//                    }
 
                     result = new ReplacementResult(editNode.startIndex - child.startIndex,
                             editNode.length - child.length + changeBy);
@@ -447,9 +288,6 @@ public class Node {
                     firstChild = true;
                 }
             }
-//            if (!toRemove.isEmpty()) {
-//                children.removeAll(toRemove);
-//            }
             if (result != null) {
                 if (firstChild && result.startOffset != 0) {
                     // If the start offset of our first child changed then update our start offset.
@@ -476,7 +314,6 @@ public class Node {
             }
         } else {
             boolean firstChild = false;
-//            List<Node> toRemove = new ArrayList<Node>();
             for (int i = 0; i < children.size(); i++) {
                 Node child = children.get(i);
                 if (editNode.id == child.id) {
@@ -529,29 +366,12 @@ public class Node {
         }
     }
 
-    public Node getTparent() {
-        return tparent;
-    }
-
     public int getTparentId() {
-//        return tparentId;
         return (tparent != null) ? tparent.getId() : -1;
     }
 
-//    public void setTparent(Node tparent) {
-//        this.tparent = tparent;
-//    }
-
     public boolean getTransient() {
         return this.isTransient || this.newTransient;
-    }
-
-    public boolean isReference() {
-        return this.reference;
-    }
-
-    public void setIsReference(boolean reference) {
-        this.reference = reference;
     }
 
     public void traverse(Visitor visitor) {
@@ -646,142 +466,7 @@ public class Node {
 
     }
 
-    public int getLeafNodeLocation(Node n) {
-        AtomicInteger count = new AtomicInteger();
-        AtomicInteger finalCount = new AtomicInteger(-1);
-        boolean cont = false;
-        postOrder((Node nd) -> {
-            if (finalCount.get() != -1) {
-                return;
-            }
-            if (nd.id == n.id) {
-                finalCount.set(count.get());
-            } else if (nd.children.isEmpty()) {
-                count.getAndIncrement();
-            }
-        });
-
-        return finalCount.get();
-    }
-
-
-//    public void computeNextStartIndex() {
-//        Node n = getNext();
-//        if (n != null) {
-//            this.nextStartIndex = n.startIndex;
-//        } else {
-//            this.nextStartIndex = -1;
-//        }
-//    }
-
-//    private int getSpaceBeforeNextNode() {
-//        return (this.nextStartIndex-this.startIndex)-this.length;
-//    }
-
-    // -------------------------------------------------------
-    // GraphViz Dot
-    // -------------------------------------------------------
-    public String toDot() {
-        return toDot("n");
-    }
-
-    public String toDot(String prefix) {
-        StringBuffer buf = new StringBuffer();
-        nodeToDot(buf, prefix);
-        return buf.toString();
-    }
-
-    private void nodeToDot(StringBuffer buf, String prefix) {
-//        String elabel = example = example.replaceAll("'", "\\\\'").replaceAll("\"", "\\\\\"");
-        if (!Objects.equals(label, "Terminal")) {
-            String elabel = label.replaceAll("\"", "\\\\\"");
-            buf.append(
-                    String.format("%s%d [label = \"%s\\n%d, %d-%d, tp=%d\"];\n", prefix, id, elabel, id, startIndex, getEndInclusiveIndex(), getTparentId()));
-        } else {
-            String etext = text.replaceAll("\"", "\\\\\"");
-            buf.append(
-                    String.format("%s%d [label = \"%s\\n%d, %d-%d, tp=%d\"];\n", prefix, id, etext, id, startIndex, getEndInclusiveIndex(), getTparentId()));
-        }
-        // if (this.tparent != null) {
-        // buf.append(String.format("n%s->n%s [style=dashed]\n", this.id,
-        // this.tparent.id));
-        // }
-        for (Node child : children) {
-            child.nodeToDot(buf, prefix);
-            buf.append(String.format("%s%s->%s%s;\n", prefix, id, prefix, child.id));
-        }
-    }
-
     public String toString() {
         return this.text != null ? this.text : this.label;
     }
-
-    private String debugNode(String offset) {
-        String reString = offset
-                + "Label: `" + this.label + "`"
-                + " | Name: `" + this.toString() + "`"
-                + " | Start: " + this.startIndex
-                + " | End: " + this.getEndInclusiveIndex()
-                + " | Inserts: " + this.numInserts
-                + " | Deletes: " + this.numDeletes;
-
-        reString += " | tpid: ";
-        if (this.tparent != null) {
-            reString += tparent.id;
-        } else {
-            reString += "NaN";
-        }
-
-        reString += " | tchild: ";
-        if (this.tchild != null) {
-            reString += tchild.id;
-        } else {
-            reString += "NaN";
-        }
-
-        return reString;
-    }
-
-    private String debugTree(String offset) {
-        String reString = this.debugNode(offset);
-
-        for (Node child : children) {
-            reString += "\n";
-            reString += child.debugTree(offset + "  ");
-        }
-
-        return reString;
-    }
-
-    public String debugNode() {
-        return debugNode("");
-    }
-
-    public String debugTree() {
-        return debugTree("");
-    }
-
-
-    // Helper function for analysisMicroContextSwitch
-    public void recursiveLeafNodeFlag() {
-        if (this.flagForAnalysis) return;
-
-        this.flagForAnalysis = true;
-
-        if(this.tchild != null) {
-            this.tchild.recursiveLeafNodeFlag();
-        }
-        if (this.dchild != null) {
-            this.dchild.recursiveLeafNodeFlag();
-        }
-
-        if(this.tparent != null) {
-            this.tparent.recursiveLeafNodeFlag();
-        }
-        if (this.dparent != null) {
-            this.dparent.recursiveLeafNodeFlag();
-        }
-    }
-
-
 }

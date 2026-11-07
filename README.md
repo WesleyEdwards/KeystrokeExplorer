@@ -71,12 +71,13 @@ The app reads two kinds of log, entirely in the browser:
 - **ProgSnap2 CSV**: one row per event. It uses the `File.Edit` and `X-FileInit` rows, grouped by `SubjectID`,
   `AssignmentID` and `CodeStateSection`, and replays their `SourceLocation`, `InsertText` and `DeleteText`.
   `ClientTimestamp` (for real-time playback) and `X-Compilable` are optional.
-- **SQLite edit logs** (`.sqlite` / `.db`) with `ProjectFiles`, `Edits` and `UserActions` tables. Each file is
+- **SQLite edit logs** (`.sqlite` / `.db`) with `ProjectFiles` and `Edits` tables. Each file is
   one student's session, named after the file.
 
 See [docs/data-format.md](docs/data-format.md) for the exact columns, and for
 [`format_keystrokes.ipynb`](format_keystrokes.ipynb), a notebook that precomputes `X-Compilable` so the server
-can skip parsing states that don't compile (worth it for large datasets).
+can skip parsing states that don't compile (worth it for large datasets). To browse a dataset too large to load
+at once, split it into one CSV per assignment and student with `python3 scripts/split_logs.py INPUT.csv OUTPUT_DIR`.
 
 **Where data goes:** logs are parsed and replayed in the browser. When you open a file, its edits (with its
 subject and assignment ids) are sent to the tree server to build trees. The server keeps the built trees in
@@ -92,6 +93,7 @@ before pointing the app at a server you don't control.
 | [`server/`](server/README.md) | The tree-building API: Kotlin on [Lightning Server](https://github.com/lightningkite/lightning-server), with the reconstruction algorithm in Java and an ANTLR Python 3 grammar. |
 | [`docs/`](docs/) | [User guide](docs/user-guide.md), [data format](docs/data-format.md), [architecture](docs/architecture.md). |
 | `format_keystrokes.ipynb` | Adds an `X-Compilable` column to a ProgSnap2 CSV. |
+| `scripts/split_logs.py` | Splits a ProgSnap2 CSV into one file per assignment and student, with an index. |
 | [`TODO.md`](TODO.md) | Known issues and planned work, in priority order. |
 
 ## Development

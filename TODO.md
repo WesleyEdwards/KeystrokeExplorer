@@ -51,8 +51,6 @@ A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests uncha
   flags such as `newChanged`, `tparent`/`tchild` links) that would have to move out of shared nodes, and
   `Reconstruction`, `TreeStore` and `TreeDisplay` all assume one tree per state. Do it after the golden tests
   cover display output (pruning, collapse lists) as well as the raw trees.
-- [ ] `Node.numInserts` / `numDeletes` (computed by `setNumEdits`) are never read outside a debug `toString`.
-  Now cheap, but remove them or expose them if they are wanted for analysis.
 
 ## Client performance
 
@@ -109,13 +107,10 @@ Both are marked with comments in `utils/codeProcessModel.ts`.
 
 ## Code cleanup
 
-- [ ] **Dead code in the Java core.** `Reconstruction.java` has ~130 commented-out lines of 1,522, plus
-  unused debug helpers (`Trees.checkEqual`, `Trees.outputGraphViz`, `Reconstruction.debug`, file writers,
-  `Node.toDot`). Safe to remove with the golden tests in place.
+- [x] **Dead code in the Java core.** Commented-out code, unused fields and debug helpers (GraphViz output,
+  `Trees` pruning, `Node.numInserts`/`numDeletes` and `setNumEdits`, which nothing read) are gone; the trees
+  are unchanged (every node, link and flag on all four fixtures). Visibility is now private where possible.
+- [x] **SQLite conversion.** `sqliteToProgSnap2.ts` builds only the edit rows the app keeps (it used to build
+  `UserActions` rows and unused columns, then discard them).
 - [ ] **Typed TypeScript client.** Lightning Server can generate a TypeScript SDK from the endpoint
   definitions; it would replace the hand-written `client/src/utils/treeApi.ts` types.
-- [ ] Client: `sqliteToProgSnap2.ts` has 2 TypeScript errors and hard-codes `assignment_0` / `student`
-  as the assignment and subject; `Data.tsx` starts with a placeholder subject list `['', 'test1', 'test2']`.
-- [ ] Client: mixed `.jsx`/`.tsx`; `Data.tsx`, `SimpleData.tsx` and `Tree.tsx` are large and could be split.
-- [ ] Pruned tree sizes in the summary are computed before sibling combining; with "auto combine" on, the
-  old client counted the combined "..." nodes too. Only matters if those sizes are used for analysis.

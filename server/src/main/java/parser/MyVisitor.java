@@ -10,7 +10,6 @@ import java.util.List;
 public class MyVisitor {
 
     public static Node toSimpleTree(PythonParser.RootContext ctx, final String src) {
-        // final int id = nextId();
         final String label = ctx.getClass().getSimpleName();
         final int startIndex = ctx.getStart().getStartIndex();
         final int stopIndex = ctx.getStop().getStopIndex();
@@ -20,19 +19,12 @@ public class MyVisitor {
         while (length > 0 && Character.isWhitespace(src.charAt(startIndex + length-1)))
             length--;
 
-//        if (length == 0) {
-//            throw new RuntimeException("length reduced to zero in trimming");
-//        }
-
         // skip EOFs
         if ("<EOF>".equals(ctx.getText())) {
-//            return null;
             return new Node(Trees.NODE_TYPE_EMPTY, 0, src.length(), new ArrayList<>(), src, -1);
         }
 
-        Node n = toSimpleTreeImpl(ctx, label, startIndex, length, src);
-        n.setIsReference(true);
-        return n;
+        return toSimpleTreeImpl(ctx, label, startIndex, length, src);
     }
 
     private static Node toSimpleTreeImpl(ParserRuleContext tree,
@@ -49,7 +41,6 @@ public class MyVisitor {
                 ParserRuleContext child = (ParserRuleContext) tree.getChild(i);
                 final String childLabel = child.getClass().getSimpleName();
                 final int childStartIndex = child.getStart().getStartIndex();
-//                final int childStopIndex = child.getStop().getStopIndex();
                 int childLength = child.getStop().getStopIndex() - childStartIndex + 1;
 
                 // Trim whitespace
@@ -74,7 +65,6 @@ public class MyVisitor {
                 // hack? TODO: investigate
                 if (childStartIndex > childStopIndex) {
                     throw new RuntimeException("childStartIndex > childStopIndex: not sure what's going on here");
-//                    childStartIndex = childStopIndex;
                 }
                 if (Character.isWhitespace(src.charAt(childStartIndex))) {
                     throw new RuntimeException("Starting with whitespace");
