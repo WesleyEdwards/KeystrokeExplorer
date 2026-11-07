@@ -86,14 +86,11 @@ A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests uncha
 
 ## Code process chart correctness
 
-Found while rewriting the chart model; the rewrite reproduces both on purpose, so fixing them changes the chart.
-Both are marked with comments in `utils/codeProcessModel.ts`.
-
-- [ ] **Typing before the first character ever typed drops it from the chart.** Inserting at the start of the
-  file, ahead of the list's `head`, links the new characters in front of it but never moves `head`, so the
-  traversal from `head` never reaches them (e.g. adding an import above existing code).
-- [ ] **Characters deleted from the end of the file drop out once more is typed there.** Typing at the end
-  sets `tail.next` on the last live character, overwriting the link to any deleted characters after it.
+- [x] **Characters dropped from the chart.** Text typed before the first character ever typed, and characters
+  deleted from the end of the file once more was typed there, never appeared. The model in
+  `utils/codeProcessModel.ts` now keeps sentinels at both ends of its list, so every insert goes the same way:
+  directly before the next live character (after any deleted ones there), or at the very end. It matches a
+  brute-force reference on 3,000 random logs; the blackjack fixture never hit either bug, so its chart is unchanged.
 
 ## Robustness / security
 

@@ -155,9 +155,8 @@ Reading it:
   the session mean the student went back and edited earlier code.
 - Clusters of short bars show rework: typing, deleting and retyping in the same place.
 
-Known limitation: characters typed at the very start of the file, ahead of everything typed earlier, and
-characters deleted from the end of the file before more text was typed there, are currently missing from the
-chart (see [TODO.md](../TODO.md#code-process-chart-correctness)).
+Where text is typed next to deleted characters, it goes after them: new text sits directly before the
+character that follows it in the file (or at the far right, when typed at the end).
 
 ## Keyboard shortcuts
 
