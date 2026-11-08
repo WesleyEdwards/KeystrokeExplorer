@@ -1,64 +1,109 @@
-import { useState } from "react";
-import { indexTasks, isSqliteFile, loadEditsFiles, LogRow, reconstructStates, TaskIndex } from "../utils/progsnap2";
-import { Edit } from "../utils/types";
+import { useCallback, useMemo, useState } from "react";
+import { indexTasks, isSqliteFile, loadEditsFiles, LogRow, mergeFiles, reconstructStates, TaskIndex } from "../utils/progsnap2";
 
 const firstKey = (o: object | undefined) => Object.keys(o ?? {})[0] ?? "";
+const NO_FILES: Record<string, LogRow[]> = {};
+
+/** One event on the timeline: which file it edits, and its position among that file's events. */
+type Step = { file: string; local: number };
 
 /**
- * The uploaded log and which subject / assignment / file is selected. Choosing a subject or assignment selects
- * the first item below it, and every new file selection is replayed into code states and reported to
- * `onTaskLoaded`.
+ * The uploaded log, which subject / assignment / file is selected, and the playback position.
+ *
+ * Playback runs over a timeline: the selected file's events, or with [followProject] every file of the
+ * assignment interleaved by time. Either way the code shown is one file's, at its position within that file.
+ * Choosing a subject or assignment selects the first item below it and starts playback over.
  */
-export function useTaskSelection(onTaskLoaded?: (selection: LogRow[]) => void) {
+export function useTaskSelection() {
+    const [loaded, setLoaded] = useState<LogRow[]>([]);
     const [index, setIndex] = useState<TaskIndex>({});
     const [subject, setSubject] = useState("");
     const [assignment, setAssignment] = useState("");
-    const [task, setTask] = useState("");
-
-    const [selection, setSelection] = useState<LogRow[]>();
-    const [codeStates, setCodeStates] = useState<string[]>([]);
-    const [edits, setEdits] = useState<Edit[]>([]);
+    const [chosenFile, setChosenFile] = useState(""); // the file played without followProject
+    const [followProject, setFollowProject] = useState(false);
+    const [playback, setPlayback] = useState(0);
 
     const [loading, setLoading] = useState(false);
     const [estimatedLoadTime, setEstimatedLoadTime] = useState<number | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [fileNames, setFileNames] = useState<string[]>([]);
 
-    // These take the index explicitly so they work right after a new file is indexed, before a re-render.
-    const selectTask = (idx: TaskIndex, s: string, a: string, t: string) => {
+    const files = index[subject]?.[assignment] ?? NO_FILES;
+    const replays = useMemo(() => Object.fromEntries(Object.entries(files).map(([f, rows]) => [f, reconstructStates(rows)])), [files]);
+
+    const logOrder = useMemo(() => new Map(loaded.map((row, i) => [row, i])), [loaded]);
+    const project = useMemo(() => {
+        const rows = mergeFiles(Object.values(files), logOrder);
+        const steps: Step[] = [];
+        const at: Record<string, number[]> = {}; // file → the timeline position of each of its events
+        rows.forEach((row, i) => {
+            const file = String(row.CodeStateSection);
+            steps.push({ file, local: (at[file] ??= []).push(i) - 1 });
+        });
+        return { rows, steps, at };
+    }, [files, logOrder]);
+    const single = useMemo(() => {
+        const rows = files[chosenFile] ?? [];
+        return { rows, steps: rows.map((_, local): Step => ({ file: chosenFile, local })) };
+    }, [files, chosenFile]);
+
+    const timeline = followProject ? project : single;
+    const { file, local } = timeline.steps[playback] ?? { file: chosenFile, local: 0 };
+
+    const selectAssignment = (s: string, a: string, idx = index) => {
         setSubject(s);
         setAssignment(a);
-        setTask(t);
-        const rows = idx[s]?.[a]?.[t];
-        if (!rows) return;
-        const replayed = reconstructStates(rows);
-        setSelection(rows);
-        setCodeStates(replayed.codeStates);
-        setEdits(replayed.edits);
-        onTaskLoaded?.(rows);
+        setChosenFile(firstKey(idx[s]?.[a]));
+        setPlayback(0);
     };
-    const selectAssignment = (idx: TaskIndex, s: string, a: string) => selectTask(idx, s, a, firstKey(idx[s]?.[a]));
-    const selectSubject = (idx: TaskIndex, s: string) => selectAssignment(idx, s, firstKey(idx[s]));
+    const selectSubject = (s: string, idx = index) => selectAssignment(s, firstKey(idx[s]), idx);
+
+    /** Shows [f]: on its own from the start, or when following the project, at its latest event so far (else its first). */
+    const selectFile = (f: string) => {
+        if (!followProject) {
+            setChosenFile(f);
+            setPlayback(0);
+            return;
+        }
+        const at = project.at[f] ?? [];
+        setPlayback(at.findLast(i => i <= playback) ?? at[0] ?? playback);
+    };
+
+    /** Switches timelines, staying on the same event. */
+    const toggleFollowProject = () => {
+        if (followProject) {
+            setChosenFile(file);
+            setPlayback(local);
+        } else {
+            setPlayback(project.at[file]?.[local] ?? 0);
+        }
+        setFollowProject(!followProject);
+    };
+
+    // Stable between steps within a file, so memoized panels don't re-render on hover.
+    const setFilePlayback = useCallback(
+        (state: number) => setPlayback(followProject ? project.at[file]?.[state] ?? 0 : state),
+        [followProject, project, file]);
 
     /** Loads one or more logs (CSV and/or SQLite) as a single dataset, replacing the current one. */
-    const loadFiles = async (files: File[]) => {
-        if (files.length == 0) return;
+    const loadFiles = async (newFiles: File[]) => {
+        if (newFiles.length == 0) return;
+        setLoaded([]);
         setIndex({});
-        selectTask({}, "", "", "");
-        setSelection(undefined);
-        setCodeStates([]);
-        setEdits([]);
+        selectAssignment("", "", {});
         setLoadError(null);
         setLoading(true);
-        const csvBytes = files.filter(f => !isSqliteFile(f)).reduce((sum, f) => sum + f.size, 0);
+        const csvBytes = newFiles.filter(f => !isSqliteFile(f)).reduce((sum, f) => sum + f.size, 0);
         setEstimatedLoadTime(csvBytes > 0 ? Math.floor(csvBytes * 1.4 / 10000000) : null);
-        const names = files.map(f => f.name).join(", ");
+        const names = newFiles.map(f => f.name).join(", ");
         try {
-            const idx = indexTasks(await loadEditsFiles(files));
+            const rows = await loadEditsFiles(newFiles);
+            const idx = indexTasks(rows);
             if (Object.keys(idx).length == 0) throw new Error("no File.Edit events found");
+            setLoaded(rows);
             setIndex(idx);
-            setFileNames(files.map(f => f.name));
-            selectSubject(idx, firstKey(idx));
+            setFileNames(newFiles.map(f => f.name));
+            selectSubject(firstKey(idx), idx);
         } catch (error) {
             console.error(`Failed to load ${names}:`, error);
             setFileNames([]);
@@ -70,13 +115,16 @@ export function useTaskSelection(onTaskLoaded?: (selection: LogRow[]) => void) {
     };
 
     return {
-        subject, subjectList: Object.keys(index),
-        assignment, assignmentList: Object.keys(index[subject] ?? {}),
-        task, taskList: Object.keys(index[subject]?.[assignment] ?? {}),
-        setSubject: (s: string) => selectSubject(index, s),
-        setAssignment: (a: string) => selectAssignment(index, subject, a),
-        setTask: (t: string) => selectTask(index, subject, assignment, t),
-        selection, codeStates, edits,
-        loadFiles, loading, estimatedLoadTime, loadError, fileNames,
+        subject, subjectList: Object.keys(index), setSubject: (s: string) => selectSubject(s),
+        assignment, assignmentList: Object.keys(index[subject] ?? {}), setAssignment: (a: string) => selectAssignment(subject, a),
+        files, fileList: Object.keys(files), selectFile,
+        followProject, toggleFollowProject,
+        /** The events played through, and the position among them. */
+        timeline: timeline.rows, steps: timeline.steps, playback, setPlayback,
+        /** The file on screen: its events, its replayed states, and the position among them. */
+        file, fileRows: files[file] ?? [], codeStates: replays[file]?.codeStates ?? [], edits: replays[file]?.edits ?? [],
+        filePlayback: local, setFilePlayback,
+        /** Every edit of the current log, in log order (a new array per load). */
+        loaded, loadFiles, loading, estimatedLoadTime, loadError, fileNames,
     };
 }

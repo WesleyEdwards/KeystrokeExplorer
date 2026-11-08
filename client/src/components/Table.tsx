@@ -2,7 +2,7 @@ import type { LogRow } from "../utils/progsnap2";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useContainerDimensions } from "../utils/windowDimensions";
 
-const COLUMNS = ["EventID", "EventType", "SourceLocation", "InsertText", "DeleteText", "ClientTimestamp", "X-Compilable", "X-Metadata"];
+const COLUMNS = ["EventID", "CodeStateSection", "EventType", "SourceLocation", "InsertText", "DeleteText", "ClientTimestamp", "X-Compilable", "X-Metadata"];
 /** Edit text columns, shown in monospace with whitespace made visible. */
 const TEXT_COLUMNS = new Set(["InsertText", "DeleteText"]);
 const ROW_HEIGHT = 30;
@@ -28,7 +28,9 @@ export default function Table({ rows: selection, playback, setPlayback, playing 
     const columns = useMemo(() => {
         const present = new Set<string>();
         for (const row of rows) for (const key in row) present.add(key);
-        return COLUMNS.filter(c => present.has(c));
+        // Claude: the file only varies when the timeline spans files.
+        const files = new Set(rows.map(row => row.CodeStateSection));
+        return COLUMNS.filter(c => present.has(c) && (c != "CodeStateSection" || files.size > 1));
     }, [selection]);
 
     const scroller = useRef<HTMLDivElement>(null);

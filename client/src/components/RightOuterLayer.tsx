@@ -31,20 +31,27 @@ const HOTKEYS: [string[], string][] = [
     [["e"], "Previous bridging tree"],
 ];
 
-type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "playback" | "setPlayback" | "codeStates" |
+type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "codeStates" |
     "fetchSuccess" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & {
-    /** The selected file's edit rows. */
-    rows: LogRow[] | undefined;
+    /** The events played through (one file's, or the whole assignment's), and the position among them. */
+    timeline: LogRow[];
+    playback: number;
+    setPlayback: (state: number) => void;
+    /** The file on screen: its events and the position among them. */
+    fileRows: LogRow[];
+    filePlayback: number;
+    setFilePlayback: (state: number) => void;
     /** Whether auto-replay is running (the table follows the current event while it is). */
     playing: boolean;
 };
 
 /**
  * The tabbed panel (edit table, parse tree, code process chart) with its settings and hotkeys drawers.
- * Memoized: every prop is stable apart from `playback`, so hovering a tree node (which re-renders Data to update
+ * The Table follows the whole timeline; the Tree and Code Process chart show the file on screen.
+ * Memoized: every prop is stable apart from the playback positions, so hovering a tree node (which re-renders Data to update
  * the editor) doesn't re-render the panel.
  */
-export default memo(function RightOuterLayer({ treeSession, derivedStates, rows, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, playing }: RightOuterLayerProps) {
+export default memo(function RightOuterLayer({ treeSession, derivedStates, timeline, playback, setPlayback, fileRows, filePlayback, setFilePlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, playing }: RightOuterLayerProps) {
     const [tab, setTab] = useState<typeof TABS[number]["id"]>("table")
 
     // Settings
@@ -86,8 +93,8 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, rows,
                     <Tree
                         treeSession={treeSession}
                         derivedStates={derivedStates}
-                        playback={playback}
-                        setPlayback={setPlayback}
+                        playback={filePlayback}
+                        setPlayback={setFilePlayback}
                         codeStates={codeStates}
                         fetchSuccess={fetchSuccess}
                         treeSizes={treeSizes}
@@ -102,8 +109,8 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, rows,
                         pruneAfter={pruneAfter}
                         autoCombine={autoCombine}
                     />}
-                {tab == "table" && <Table rows={rows} playback={playback} setPlayback={setPlayback} playing={playing} />}
-                {tab == "codeProcess" && <CodeProcess rows={rows} playback={playback} setPlayback={setPlayback} />}
+                {tab == "table" && <Table rows={timeline} playback={playback} setPlayback={setPlayback} playing={playing} />}
+                {tab == "codeProcess" && <CodeProcess rows={fileRows} playback={filePlayback} setPlayback={setFilePlayback} />}
             </div>
 
             <Drawer open={settingsOpen} anchor="right" onClose={() => setSettingsOpen(false)}>

@@ -66,3 +66,37 @@ export function reconstructStates(selection: LogRow[]): { codeStates: string[]; 
     });
     return { codeStates, edits };
 }
+
+/**
+ * Returns when [row]'s event happened, in ms, or `NaN` if the log doesn't say. Numbers are taken as milliseconds
+ * (as the SQLite converter writes them); ProgSnap2's ISO 8601 dates arrive as Dates (Papa's dynamicTyping
+ * converts them) or as strings.
+ */
+export function rowTime(row: LogRow): number {
+    const t = row.ClientTimestamp;
+    if (typeof t == "number") return t;
+    if (t instanceof Date) return t.getTime();
+    return typeof t == "string" && t.trim() != "" ? Date.parse(t) : NaN;
+}
+
+/**
+ * Interleaves the files' edit rows into one timeline, earliest first, keeping each file's rows in their own order.
+ *
+ * Rows are ordered by [rowTime], or by their position in [logOrder] if any row has no usable timestamp.
+ */
+export function mergeFiles(files: LogRow[][], logOrder: Map<LogRow, number>): LogRow[] {
+    const total = files.reduce((sum, rows) => sum + rows.length, 0);
+    const byTime = files.every(rows => rows.every(row => Number.isFinite(rowTime(row))));
+    const key = (row: LogRow) => byTime ? rowTime(row) : logOrder.get(row)!;
+
+    const merged: LogRow[] = [];
+    const next = files.map(() => 0); // each file's first row not yet merged
+    while (merged.length < total) {
+        let earliest = -1;
+        files.forEach((rows, f) => {
+            if (next[f] < rows.length && (earliest < 0 || key(rows[next[f]]) < key(files[earliest][next[earliest]]))) earliest = f;
+        });
+        merged.push(files[earliest][next[earliest]++]);
+    }
+    return merged;
+}

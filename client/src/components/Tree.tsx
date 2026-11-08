@@ -82,7 +82,6 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
     useEffect(() => {
         clearTree()
         unselectNode()
-        treeCache.current.clear()
     }, [treeSession])
 
     const getStateTree = (session: TreeSessionClient, state: number): Promise<StateTree> => {

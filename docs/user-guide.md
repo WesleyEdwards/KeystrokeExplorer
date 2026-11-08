@@ -19,14 +19,22 @@ Drop one or more logs anywhere on the page, or use **Choose files** / **Open log
 SQLite logs (`.sqlite`, `.db`) can be mixed; everything you open at once becomes one dataset, replacing the
 previous one. Loading happens in the browser, and a large CSV can take a few seconds.
 
-Once loaded, the top bar has three pickers:
+Once loaded, the top bar has two pickers:
 
 - **Subject**: the student (`SubjectID`; for a SQLite log, the file name).
 - **Assignment**: `AssignmentID` (SQLite logs are all under `assignment`).
-- **File**: `CodeStateSection`, i.e. the file within the assignment. Each file is replayed separately.
 
-Changing a picker selects the first item below it, resets playback to the start, and (on the main view) asks
-the server to build that file's parse trees.
+The assignment's files (`CodeStateSection`) are tabs above the code. Each file is replayed separately, unless
+**All files** is on: then playback runs through every file's edits in the order they happened (by
+`ClientTimestamp`, or log order if any edit has no timestamp), and the code panel switches to whichever file
+was just edited. Clicking a tab jumps to that file's latest edit so far (or its first, if it hasn't been
+edited yet). Turning the mode on or off stays on the same edit.
+
+Changing the subject, assignment or file (outside **All files**) resets playback to the start. On the main
+view, the server builds a file's parse trees the first time it is shown; they are kept until you open other logs.
+
+With **All files** on, the [Table](#table) lists every file's events (with a `CodeStateSection` column), while
+the [Tree](#tree) and [Code Process](#code-process) tabs show the file on screen at its own position.
 
 If a file can't be read, or has no `File.Edit` events, the start screen shows why.
 
@@ -34,7 +42,7 @@ If a file can't be read, or has no `File.Edit` events, the start screen shows wh
 
 The left panel shows the file as it was after the current event.
 
-- The header names the file and says what the current edit did: `− (` for a deletion, `+ self.num` for an
+- The header has a tab per file and says what the current edit did: `− (` for a deletion, `+ self.num` for an
   insertion, then the character offset where it happened. Spaces show as `·` and newlines as `↵`.
 - In the code, the line of the current edit has a pale green band, inserted text is green, and a red bar marks
   where text was deleted. Hovering a node in the [Tree](#tree) highlights its code in purple.

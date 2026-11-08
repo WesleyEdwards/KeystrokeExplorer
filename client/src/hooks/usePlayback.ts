@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { LogRow } from "../utils/progsnap2";
+import { rowTime, type LogRow } from "../utils/progsnap2";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
 
@@ -27,19 +27,10 @@ function loadSettings(): PlaybackSettings {
     return DEFAULTS;
 }
 
-/**
- * Each event's time in ms, or null if the log has no usable timestamps. Numbers are taken as milliseconds (as
- * the SQLite converter writes them); ProgSnap2's ISO 8601 dates arrive as Dates (Papa's dynamicTyping converts
- * them) or as strings.
- */
+/** Each event's time in ms, or null if the log has no usable timestamps. */
 function eventTimes(selection: LogRow[] | undefined): number[] | null {
     if (!selection) return null;
-    const times = selection.map(row => {
-        const t = row.ClientTimestamp;
-        if (typeof t == "number") return t;
-        if (t instanceof Date) return t.getTime();
-        return typeof t == "string" && t.trim() != "" ? Date.parse(t) : NaN;
-    });
+    const times = selection.map(rowTime);
     return times.length > 1 && times.every(Number.isFinite) ? times : null;
 }
 

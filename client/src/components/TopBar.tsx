@@ -6,7 +6,7 @@ type TaskSelection = ReturnType<typeof useTaskSelection>;
 
 export const ACCEPTED_FILES = ".csv,.sqlite,.db";
 
-/** The app bar: title, the subject / assignment / file pickers, and the log upload button. */
+/** The app bar: title, the subject and assignment pickers, the all-files toggle, and the log upload button. */
 export default function TopBar({ data, children }: { data: TaskSelection; children?: ReactNode }) {
     const loaded = data.subjectList.length > 0;
     return (
@@ -20,7 +20,12 @@ export default function TopBar({ data, children }: { data: TaskSelection; childr
                 <div className="flex flex-wrap items-center gap-3">
                     <Dropdown label="Subject" options={data.subjectList} chosen={data.subject} onChange={data.setSubject} />
                     <Dropdown label="Assignment" options={data.assignmentList} chosen={data.assignment} onChange={data.setAssignment} />
-                    <Dropdown label="File" options={data.taskList} chosen={data.task} onChange={data.setTask} />
+                    <label className="flex items-center gap-1.5 text-sm text-slate-700 has-[:disabled]:opacity-60"
+                        title="Replay every file of the assignment in the order it was edited">
+                        <input type="checkbox" className="h-4 w-4 rounded border-slate-300 accent-blue-600" checked={data.followProject}
+                            onChange={data.toggleFollowProject} disabled={data.fileList.length < 2} />
+                        All files
+                    </label>
                 </div>}
 
             <div className="ml-auto flex items-center gap-3">

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
 import TopBar from "./TopBar";
@@ -29,54 +29,68 @@ const toServerEdit = (row: LogRow): BuildTreesRequest["edits"][number] => ({
 
 /** The full explorer: code replay plus the server-built parse trees, edit table and code process chart. */
 export default function Data() {
-    const [playback, setPlayback] = useState(0);
+    const data = useTaskSelection();
 
-    // The current task's trees live on the server; this holds the summary and fetches trees on demand.
-    // null while building (or before any task is selected).
-    const [treeSession, setTreeSession] = useState<TreeSessionClient | null>(null);
-    const [fetchSuccess, setFetchSuccess] = useState(true);
+    // Each file's trees live on the server; this holds each file's summary (to fetch trees on demand), keyed by
+    // its rows, once built. A file is built the first time it's shown, and kept until another log is loaded.
+    const [trees, setTrees] = useState(new Map<LogRow[], TreeSessionClient | "failed">());
+    const requested = useRef(new Set<LogRow[]>());
     const abortController = useRef(new AbortController());
 
     const [hoverHighlights, setHoverHighlights] = useState<CodeHighlight[]>([]);
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
 
-    const fetchTrees = async (selection: LogRow[]) => {
-        abortController.current.abort();
-        abortController.current = new AbortController();
-        setFetchSuccess(true);
-        setTreeSession(null);
+    const fetchTrees = async (rows: LogRow[], signal: AbortSignal) => {
         const startTime = Date.now();
-        const first = selection[0];
+        const first = rows[0];
         const request: BuildTreesRequest = {
             subjectId: String(first.SubjectID ?? ""),
             assignmentId: String(first.AssignmentID ?? ""),
             codeStateSection: String(first.CodeStateSection ?? ""),
-            edits: selection.map(toServerEdit),
+            edits: rows.map(toServerEdit),
         };
         try {
-            const summary = await buildTrees(request, abortController.current.signal);
-            setTreeSession(new TreeSessionClient(summary, request));
+            const summary = await buildTrees(request, signal);
+            setTrees(t => new Map(t).set(rows, new TreeSessionClient(summary, request)));
             console.log(`Built ${summary.states.length} trees for ${summary.key} in ${Date.now() - startTime} ms`);
         } catch (error) {
             if ((error as Error)?.name != "AbortError") {
                 console.error("Failed to build trees:", error);
-                setFetchSuccess(false);
+                setTrees(t => new Map(t).set(rows, "failed"));
             }
         }
     };
 
-    const data = useTaskSelection(selection => {
-        setPlayback(0);
-        fetchTrees(selection);
-    });
+    // A new log: drop the old one's trees and stop building them.
+    useEffect(() => {
+        abortController.current.abort();
+        abortController.current = new AbortController();
+        requested.current.clear();
+        setTrees(new Map());
+    }, [data.loaded]);
 
+    useEffect(() => {
+        if (data.fileRows.length == 0 || requested.current.has(data.fileRows)) return;
+        requested.current.add(data.fileRows);
+        fetchTrees(data.fileRows, abortController.current.signal);
+    }, [data.fileRows]);
+
+    const fileTrees = trees.get(data.fileRows);
+    const treeSession = fileTrees instanceof TreeSessionClient ? fileTrees : null;
     const states = useMemo(() => treeSession?.summary.states ?? [], [treeSession]);
     const treeSizes = useMemo(() => states.map(s => s.size), [states]);
     const treeHeights = useMemo(() => states.map(s => s.height), [states]);
     const derivedStates = useMemo(() => states.map(s => s.derived), [states]);
 
+    // Whether each event of the timeline (which may span files) has a bridging tree, for jumping between them.
+    const timelineDerived = useMemo(() => data.steps.map(({ file, local }) => {
+        const session = trees.get(data.files[file]);
+        return session instanceof TreeSessionClient && session.summary.states[local]?.derived;
+    }), [data.steps, data.files, trees]);
+
     const controls = usePlayback({
-        playback, setPlayback, count: data.codeStates.length, selection: data.selection, derivedStates,
+        playback: data.playback, setPlayback: data.setPlayback, count: data.timeline.length, selection: data.timeline,
+        derivedStates: timelineDerived,
     });
 
     // Before the first load there's nothing to show but the upload prompt. Reloading keeps the panels (and their
@@ -93,10 +107,13 @@ export default function Data() {
                 ? <EmptyState onFiles={data.loadFiles} error={data.loadError} />
                 : <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto p-4 lg:grid-cols-[minmax(24rem,2fr)_3fr] lg:overflow-hidden">
                     <CodePanel
-                        fileName={data.task}
+                        files={data.fileList}
+                        file={data.file}
+                        onSelectFile={data.selectFile}
                         codeStates={data.codeStates}
                         edits={data.edits}
-                        playback={playback}
+                        playback={data.filePlayback}
+                        timelinePlayback={data.playback}
                         hoverHighlights={hoverHighlights}
                         editorRef={editorRef}
                         controls={controls}
@@ -104,11 +121,14 @@ export default function Data() {
                     <RightOuterLayer
                         treeSession={treeSession}
                         derivedStates={derivedStates}
-                        rows={data.selection}
-                        playback={playback}
-                        setPlayback={setPlayback}
+                        timeline={data.timeline}
+                        playback={data.playback}
+                        setPlayback={data.setPlayback}
+                        fileRows={data.fileRows}
+                        filePlayback={data.filePlayback}
+                        setFilePlayback={data.setFilePlayback}
                         codeStates={data.codeStates}
-                        fetchSuccess={fetchSuccess}
+                        fetchSuccess={fileTrees != "failed"}
                         treeSizes={treeSizes}
                         treeHeights={treeHeights}
                         setHoverHighlights={setHoverHighlights}

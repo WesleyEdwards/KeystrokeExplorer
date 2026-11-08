@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { editor } from "monaco-editor";
 
 import TopBar from "./TopBar";
@@ -13,12 +13,11 @@ const NO_HIGHLIGHTS: CodeHighlight[] = [];
 
 /** Code replay only (no server): the /simple route. */
 export default function SimpleData() {
-    const [playback, setPlayback] = useState(0);
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
 
-    const data = useTaskSelection(() => setPlayback(0));
+    const data = useTaskSelection();
     const controls = usePlayback({
-        playback, setPlayback, count: data.codeStates.length, selection: data.selection,
+        playback: data.playback, setPlayback: data.setPlayback, count: data.timeline.length, selection: data.timeline,
     });
     const started = data.codeStates.length > 0 || (data.loading && data.fileNames.length > 0);
 
@@ -32,10 +31,13 @@ export default function SimpleData() {
                 ? <EmptyState onFiles={data.loadFiles} error={data.loadError} />
                 : <main className="flex min-h-0 flex-1 flex-col p-4">
                     <CodePanel
-                        fileName={data.task}
+                        files={data.fileList}
+                        file={data.file}
+                        onSelectFile={data.selectFile}
                         codeStates={data.codeStates}
                         edits={data.edits}
-                        playback={playback}
+                        playback={data.filePlayback}
+                        timelinePlayback={data.playback}
                         hoverHighlights={NO_HIGHLIGHTS}
                         editorRef={editorRef}
                         controls={controls}
