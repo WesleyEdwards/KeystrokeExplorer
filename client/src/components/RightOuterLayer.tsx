@@ -5,16 +5,18 @@ import Box from '@mui/material/Box';
 import TuneIcon from '@mui/icons-material/Tune';
 import KeyboardIcon from '@mui/icons-material/Keyboard';
 import CloseIcon from '@mui/icons-material/Close';
-import type { LogRow } from "../utils/progsnap2";
+import type { LogRow, WorkSession } from "../utils/progsnap2";
 import Tree, { TreeProps } from "./Tree";
 import Table from "./Table";
 import CodeProcess from "./CodeProcess";
+import Schedule from "./Schedule";
 import { IconButton } from "./PlaybackBar";
 
 const TABS = [
     { id: "table", label: "Table" },
     { id: "tree", label: "Tree" },
     { id: "codeProcess", label: "Code Process" },
+    { id: "schedule", label: "Schedule" },
 ] as const;
 
 const HOTKEYS: [string[], string][] = [
@@ -29,7 +31,11 @@ const HOTKEYS: [string[], string][] = [
     [["["], "Replay slower"],
     [["r"], "Next bridging tree"],
     [["e"], "Previous bridging tree"],
+    [["n"], "Next work session"],
+    [["p"], "Start of this / previous work session"],
 ];
+
+export type PanelTab = typeof TABS[number]["id"];
 
 type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "codeStates" |
     "fetchSuccess" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & {
@@ -41,18 +47,21 @@ type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "c
     fileRows: LogRow[];
     filePlayback: number;
     setFilePlayback: (state: number) => void;
+    /** The timeline's work sessions. */
+    sessions: WorkSession[];
+    tab: PanelTab;
+    setTab: (tab: PanelTab) => void;
     /** Whether auto-replay is running (the table follows the current event while it is). */
     playing: boolean;
 };
 
 /**
- * The tabbed panel (edit table, parse tree, code process chart) with its settings and hotkeys drawers.
- * The Table follows the whole timeline; the Tree and Code Process chart show the file on screen.
+ * The tabbed panel (edit table, parse tree, code process chart, work schedule) with its settings and hotkeys drawers.
+ * The Table and Schedule follow the whole timeline; the Tree and Code Process chart show the file on screen.
  * Memoized: every prop is stable apart from the playback positions, so hovering a tree node (which re-renders Data to update
  * the editor) doesn't re-render the panel.
  */
-export default memo(function RightOuterLayer({ treeSession, derivedStates, timeline, playback, setPlayback, fileRows, filePlayback, setFilePlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, playing }: RightOuterLayerProps) {
-    const [tab, setTab] = useState<typeof TABS[number]["id"]>("table")
+export default memo(function RightOuterLayer({ treeSession, derivedStates, timeline, playback, setPlayback, fileRows, filePlayback, setFilePlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, sessions, tab, setTab, playing }: RightOuterLayerProps) {
 
     // Settings
     const [showPruned, setShowPruned] = useState(true)
@@ -111,6 +120,7 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, timel
                     />}
                 {tab == "table" && <Table rows={timeline} playback={playback} setPlayback={setPlayback} playing={playing} />}
                 {tab == "codeProcess" && <CodeProcess rows={fileRows} playback={filePlayback} setPlayback={setFilePlayback} />}
+                {tab == "schedule" && <Schedule sessions={sessions} rows={timeline} playback={playback} setPlayback={setPlayback} />}
             </div>
 
             <Drawer open={settingsOpen} anchor="right" onClose={() => setSettingsOpen(false)}>

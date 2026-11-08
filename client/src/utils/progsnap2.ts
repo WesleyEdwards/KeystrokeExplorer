@@ -14,6 +14,13 @@ export type TaskIndex = Record<string, Record<string, Record<string, LogRow[]>>>
 
 export const isEditRow = (row: LogRow) => row.EventType == "File.Edit" || row.EventType == "X-FileInit";
 
+/**
+ * Returns whether [row] only sets up a file's starting contents rather than being a student's edit: an
+ * `X-FileInit` row, or a `File.Edit` with `X-Metadata` `FileInit` (as SQLite logs and their CSV exports mark it).
+ * Its timestamp means nothing (usually 0).
+ */
+export const isSetupRow = (row: LogRow) => row.EventType == "X-FileInit" || row["X-Metadata"] == "FileInit";
+
 /** SQLite logs don't record the assignment; they all go under this one. */
 export const SQLITE_ASSIGNMENT = "assignment";
 
@@ -79,24 +86,68 @@ export function rowTime(row: LogRow): number {
     return typeof t == "string" && t.trim() != "" ? Date.parse(t) : NaN;
 }
 
-/**
- * Interleaves the files' edit rows into one timeline, earliest first, keeping each file's rows in their own order.
- *
- * Rows are ordered by [rowTime], or by their position in [logOrder] if any row has no usable timestamp.
- */
-export function mergeFiles(files: LogRow[][], logOrder: Map<LogRow, number>): LogRow[] {
-    const total = files.reduce((sum, rows) => sum + rows.length, 0);
-    const byTime = files.every(rows => rows.every(row => Number.isFinite(rowTime(row))));
-    const key = (row: LogRow) => byTime ? rowTime(row) : logOrder.get(row)!;
+/** One event on a timeline: which file it edits, its position among that file's events, and whether it [isSetupRow]. */
+export type Step = { file: string; local: number; setup: boolean };
 
-    const merged: LogRow[] = [];
-    const next = files.map(() => 0); // each file's first row not yet merged
-    while (merged.length < total) {
+/**
+ * Interleaves the [files]' edit rows into one timeline, earliest first, keeping each file's rows in their own order.
+ *
+ * Rows are ordered by [rowTime], or by their position in [logOrder] if any row has no usable timestamp; rows at
+ * the same time also go in log order. Returns the merged rows, each one's [Step], and for each file the timeline
+ * position of each of its rows.
+ */
+export function mergeFiles(files: Record<string, LogRow[]>, logOrder: Map<LogRow, number>) {
+    const lists = Object.values(files);
+    const byTime = lists.every(rows => rows.every(row => Number.isFinite(rowTime(row))));
+    const before = (a: LogRow, b: LogRow) => byTime && rowTime(a) != rowTime(b)
+        ? rowTime(a) < rowTime(b)
+        : logOrder.get(a)! < logOrder.get(b)!;
+
+    const total = lists.reduce((sum, rows) => sum + rows.length, 0);
+    const rows: LogRow[] = [];
+    const next = lists.map(() => 0); // each file's first row not yet merged
+    while (rows.length < total) {
         let earliest = -1;
-        files.forEach((rows, f) => {
-            if (next[f] < rows.length && (earliest < 0 || key(rows[next[f]]) < key(files[earliest][next[earliest]]))) earliest = f;
+        lists.forEach((list, f) => {
+            if (next[f] < list.length && (earliest < 0 || before(list[next[f]], lists[earliest][next[earliest]]))) earliest = f;
         });
-        merged.push(files[earliest][next[earliest]++]);
+        rows.push(lists[earliest][next[earliest]++]);
     }
-    return merged;
+
+    const steps: Step[] = [];
+    const at: Record<string, number[]> = {};
+    rows.forEach((row, i) => {
+        const file = String(row.CodeStateSection);
+        steps.push({ file, local: (at[file] ??= []).push(i) - 1, setup: isSetupRow(row) });
+    });
+    return { rows, steps, at };
+}
+
+/** A pause longer than this (ms) between two edits starts a new work session. */
+export const SESSION_GAP = 10 * 60 * 1000;
+
+/** A stretch of work: [first] and [last] are row indices, the times are in ms. */
+export type WorkSession = { first: number; last: number; startTime: number; endTime: number; edits: number };
+
+/**
+ * Splits [rows] into work sessions: runs of edits with no pause longer than [SESSION_GAP].
+ *
+ * Setup events ([isSetupRow]) belong to no session. Returns an empty list if any edit has no usable timestamp.
+ */
+export function workSessions(rows: LogRow[]): WorkSession[] {
+    const sessions: WorkSession[] = [];
+    for (let i = 0; i < rows.length; i++) {
+        if (isSetupRow(rows[i])) continue;
+        const time = rowTime(rows[i]);
+        if (!Number.isFinite(time)) return [];
+        const current = sessions.at(-1);
+        if (current && time - current.endTime <= SESSION_GAP) {
+            current.last = i;
+            current.endTime = Math.max(current.endTime, time);
+            current.edits++;
+        } else {
+            sessions.push({ first: i, last: i, startTime: time, endTime: time, edits: 1 });
+        }
+    }
+    return sessions;
 }

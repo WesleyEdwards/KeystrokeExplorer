@@ -8,6 +8,7 @@ How to load data into Keystroke Explorer and read each of its views. For running
 - [Table](#table)
 - [Tree](#tree)
 - [Code Process](#code-process)
+- [Schedule](#schedule)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [The replay-only view](#the-replay-only-view)
 
@@ -33,7 +34,11 @@ When an assignment has several files (`CodeStateSection`), they're listed to the
 folder (hover a name for the full path). With **Follow edits** (at the right of the code panel's header; on by
 default) playback runs through every file's
 edits in the order they happened (by `ClientTimestamp`, or log order if any edit has no timestamp), and the code
-panel switches to whichever file was just edited. Clicking a file jumps to that file's latest edit so far (or
+panel switches to whichever file was just edited. The playback bar's track is then coloured
+by the file edited at each point (the dots in the file list are the key; with more than 8 files the 7 most
+edited get colours and the rest are grey), and hovering it names the event and its file. The file list also shows how many edits each file has had so
+far, and greys out files not edited yet. Clicking a file jumps
+to that file's latest edit so far (or
 its first, if it hasn't been edited yet). With it off, each file is replayed separately. Turning it on or off
 stays on the same edit.
 
@@ -56,7 +61,13 @@ the two panels to resize them (remembered in this browser); double-click it to g
   where text was deleted. Hovering a node in the [Tree](#tree) highlights its code in purple.
 
 The **playback bar** underneath has buttons for first event, previous, play/pause, next and last event, a
-scrubber, and the position as `event / last event`. Events are numbered from 0, in log order.
+scrubber, and the position as `event / last event`. Events are numbered from 0, in timeline order. If the log
+has timestamps, the line under the position gives the event's date and time and which **work session** it is
+in: a new session starts after a pause of more than 10 minutes, and `n` / `p` jump between sessions.
+
+Some logs start each file with a setup event that only loads its starting contents (`X-FileInit`, or a SQLite
+log's `FileInit` rows). Playback starts after them, at the first real edit; `Home` still goes back to event 0.
+They aren't counted as edits in the file list, and they show "starting contents" instead of a time.
 
 ### Replay speed
 
@@ -177,6 +188,21 @@ Reading it:
 Where text is typed next to deleted characters, it goes after them: new text sits directly before the
 character that follows it in the file (or at the far right, when typed at the end).
 
+## Schedule
+
+The Schedule tab shows when the student worked, using the same work sessions as `n` / `p` (a pause of more
+than 10 minutes starts a new one). With **Follow edits** on it covers the whole assignment, otherwise the open file.
+
+- **Totals:** time worked (the sessions' lengths added up), the number of sessions, and how many of the days
+  from the first session to the last had any work.
+- **The chart** has a row per day worked and runs across the hours of the day that any work falls in. Each bar
+  is a session (one running past midnight continues on the next day's row). The darker bar is the session of
+  the current event, and a black line marks the current event's time.
+- **The session list** gives each session's day, start and end time, length and number of edits.
+
+Hover a bar or a row to describe that session; click it to jump to its first event. Times are in your
+browser's time zone, and setup events aren't part of any session. Logs without timestamps have no schedule.
+
 ## Keyboard shortcuts
 
 They work anywhere on the page, except while a dropdown or text field has focus. In the editor, the arrow keys,
@@ -190,6 +216,7 @@ They work anywhere on the page, except while a dropdown or text field has focus.
 | `Home` / `End` | First / last event |
 | `Space` | Play / pause |
 | `]` / `[` | Replay faster / slower |
+| `n` / `p` | Next work session / start of this (or the previous) one |
 | `r` / `e` | Next / previous bridging tree (once the trees are built; with none ahead or behind, the last / first event) |
 
 The keyboard icon at the top right of the panel lists them too.

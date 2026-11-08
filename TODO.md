@@ -75,6 +75,8 @@ A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests uncha
   checkpoint every ~100 events and replay forward from the nearest one.
 - [ ] **Loading blocks the main thread.** `file.text()` + synchronous Papa `parse` + task indexing all run
   on the UI thread, freezing the spinner. Use Papa's `worker: true` or do the load and index in a Web Worker.
+  The 3.4 MB compilers-class SQLite log (`datasets/compilers_class_assignments`) froze the page long enough for
+  a 30 s screenshot to time out; SQLite conversion (sql.js) needs the worker too, not just CSV parsing.
 - [ ] **Tree fetching and drawing.** Each step makes up to two requests (state tree + `trackNode`); superseded
   ones are ignored but never aborted, so auto-play queues work on the server. Pass an `AbortSignal`, or skip
   fetching during auto-play until it pauses. `drawTree` clears the SVG and rebuilds every node each state, so
@@ -84,6 +86,32 @@ A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests uncha
   removed (from ~4.4 MB); Monaco is a separate lazy chunk. Left: `sql.js` imported statically even for CSV users
   (dynamic `import()`, ~14 KB gz); MUI + emotion for a Drawer, a Popover and 12 icons (~39 KB gz);
   react-router for two routes (~14 KB gz); tabs could be split with `React.lazy`.
+
+## Explorer UX
+
+Ideas from reviewing the multi-file ("Follow edits") work, roughly in priority order.
+
+- [x] **Show where each file was worked on in the playback scrubber.** With Follow edits on, the track is
+  coloured by file (300 slices, each the file edited most in it), the file list shows each file's colour, and
+  hovering the track names the event's file. Up to 8 files get a colour each; with more, the 7 most edited
+  do and the rest share grey.
+- [x] **Show activity in the file list.** With Follow edits on, files with no edits yet at the current event
+  are greyed out and each shows its edits so far (hover for the total; setup events don't count). Not shown
+  with Follow edits off, where the timeline is one file.
+- [x] **Skip the file-setup events at the start.** Setup rows (`X-FileInit`, or SQLite's `File.Edit` with
+  `X-Metadata` `FileInit`) stay on the timeline, so never-edited files can still be opened, but playback starts
+  at the first real edit and the file list doesn't count them. `Home` still goes to event 0.
+- [x] **Show work sessions and real time.** The playback bar shows the event's date and time and its work
+  session (a pause over 10 minutes starts one); `n` / `p` jump between sessions. Possible follow-up: mark the
+  session starts on the scrubber.
+- [ ] **Click code to see when it was typed.** Clicking a character in the editor jumps to the edit that
+  inserted it. `utils/codeProcessModel.ts` may already track which edit inserted each character.
+- [ ] **Put the selection in the URL.** Subject, assignment, file and event in the address, so a moment can be
+  bookmarked or sent to a colleague (who still needs the same log loaded: logs aren't stored anywhere).
+- [ ] **Show `CodeStateSection` as file names in the Table.** With Follow edits on, full paths are cut off
+  (`submit/MIPSR…`); show the file name with the path on hover, as the file list does.
+- [ ] **The file list is narrow.** At 11rem, long names (`RegisterAllocator.java`, `ExpressionStatement.java`)
+  are cut off. Widen it, or make it draggable like the divider between the panels.
 
 ## Code process chart correctness
 

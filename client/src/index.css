@@ -26,6 +26,11 @@
   background: linear-gradient(to right, rgb(37, 99, 235) var(--progress), rgb(203, 213, 225) var(--progress));
   cursor: pointer;
 }
+/* A track coloured by --track (e.g. by file), with the part not yet played faded. */
+.scrubber-tracked {
+  height: 6px;
+  background: linear-gradient(to right, transparent var(--progress), rgb(255 255 255 / 0.6) var(--progress)), var(--track);
+}
 .scrubber:disabled { cursor: default; opacity: 0.5; }
 .scrubber::-webkit-slider-thumb {
   -webkit-appearance: none;

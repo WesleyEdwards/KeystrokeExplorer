@@ -12,8 +12,19 @@ import { FIXED_RATES, MAX_REALTIME_DELAY, REALTIME_SPEEDS, usePlayback } from '.
 
 type Controls = ReturnType<typeof usePlayback>;
 
-/** Transport controls, a scrubber for stepping through a task's states, and the replay speed. */
-export default function PlaybackBar({ playback, controls, disabled }: { playback: number; controls: Controls; disabled: boolean }) {
+/**
+ * Transport controls, a scrubber for stepping through a task's states, and the replay speed.
+ *
+ * [track] replaces the scrubber track's colours (a CSS background, drawn under the fading of the part not yet
+ * played), and [describeEvent] names the event under the pointer when hovering the scrubber.
+ */
+export default function PlaybackBar({ playback, controls, disabled, track, describeEvent }: {
+    playback: number;
+    controls: Controls;
+    disabled: boolean;
+    track?: string;
+    describeEvent?: (event: number) => string;
+}) {
     const { last, play, togglePlay, step, seek } = controls;
     const progress = last == 0 ? 0 : (playback / last) * 100;
     return (
@@ -29,13 +40,36 @@ export default function PlaybackBar({ playback, controls, disabled }: { playback
                 <IconButton title="Last event (End)" onClick={() => seek(last)} disabled={disabled}><LastPageIcon fontSize="small" /></IconButton>
             </div>
             {/* The window-level hotkeys handle the arrow keys; stop the slider from also moving on them. */}
-            <input type="range" aria-label="Playback position" className="scrubber flex-1" min={0} max={last} value={playback}
-                disabled={disabled} style={{ ["--progress" as string]: `${progress}%` }}
-                onKeyDown={e => e.preventDefault()} onChange={e => seek(Number(e.target.value))} />
-            <span className="min-w-[6.5rem] text-right text-sm tabular-nums text-slate-600">
-                <span className="font-semibold text-slate-900">{playback}</span> / {last}
-            </span>
+            <input type="range" aria-label="Playback position" className={`scrubber flex-1 ${track ? "scrubber-tracked" : ""}`}
+                min={0} max={last} value={playback} disabled={disabled}
+                style={{ ["--progress" as string]: `${progress}%`, ["--track" as string]: track }}
+                onKeyDown={e => e.preventDefault()} onChange={e => seek(Number(e.target.value))}
+                onMouseMove={e => {
+                    if (!describeEvent) return;
+                    const box = e.currentTarget.getBoundingClientRect();
+                    // Claude: set directly, so hovering doesn't re-render the panel on every mouse move.
+                    e.currentTarget.title = describeEvent(Math.round((e.clientX - box.left) / box.width * last));
+                }} />
+            <div className="min-w-[6.5rem] text-right tabular-nums leading-tight">
+                <div className="text-sm text-slate-600"><span className="font-semibold text-slate-900">{playback}</span> / {last}</div>
+                {controls.hasTimestamps && <EventTime controls={controls} />}
+            </div>
             <SpeedControl controls={controls} />
+        </div>
+    );
+}
+
+/** When the current event happened, and which work session it's in. */
+function EventTime({ controls }: { controls: Controls }) {
+    const { time, session, sessions } = controls;
+    const sessionCount = sessions.length;
+    if (time == null) return <div className="text-[11px] text-slate-400">starting contents</div>;
+    const date = new Date(time);
+    const short = date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    return (
+        <div className="whitespace-nowrap text-[11px] text-slate-400"
+            title={`${date.toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" })}\nWork session ${session} of ${sessionCount} (n / p to jump)`}>
+            {short} · session {session}/{sessionCount}
         </div>
     );
 }

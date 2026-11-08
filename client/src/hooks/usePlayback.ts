@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { rowTime, type LogRow } from "../utils/progsnap2";
+import { isSetupRow, rowTime, workSessions, type LogRow } from "../utils/progsnap2";
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
 
@@ -64,6 +64,11 @@ export function usePlayback({ playback, setPlayback, count, selection, derivedSt
     const last = Math.max(0, count - 1);
 
     const times = useMemo(() => eventTimes(selection), [selection]);
+    const sessions = useMemo(() => workSessions(selection ?? []), [selection]);
+    /** The number of the work session the current event is in (from 1), or 0 before the first. */
+    const session = sessions.filter(s => s.first <= playback).length;
+    /** When the current event happened (ms), or null if the log doesn't say or it's a setup event. */
+    const time = times && selection && !isSetupRow(selection[playback] ?? {}) ? times[playback] ?? null : null;
     const hasTimestamps = times != null;
     // Without timestamps, real timing falls back to the fixed rate.
     const mode: PlaybackMode = hasTimestamps ? settings.mode : "fixed";
@@ -111,6 +116,14 @@ export function usePlayback({ playback, setPlayback, count, selection, derivedSt
         setPlayback(direction > 0 ? last : 0);
     };
 
+    /** Goes to the start of the next session, or of the current one (the previous one if already there). */
+    const jumpToSession = (direction: 1 | -1) => {
+        const target = direction > 0
+            ? sessions.find(s => s.first > playback)?.first ?? last
+            : sessions.findLast(s => s.first < playback)?.first ?? 0;
+        seek(target);
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
         if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e)) return;
         switch (e.key) {
@@ -123,6 +136,8 @@ export function usePlayback({ playback, setPlayback, count, selection, derivedSt
             case " ": togglePlay(); break;
             case "r": if (!derivedStates) return; jumpToDerived(1); break;
             case "e": if (!derivedStates) return; jumpToDerived(-1); break;
+            case "n": if (sessions.length == 0) return; jumpToSession(1); break;
+            case "p": if (sessions.length == 0) return; jumpToSession(-1); break;
             case "]": changeSpeed(1); break;
             case "[": changeSpeed(-1); break;
             default: return;
@@ -139,5 +154,5 @@ export function usePlayback({ playback, setPlayback, count, selection, derivedSt
         return () => window.removeEventListener("keydown", listener);
     }, []);
 
-    return { play, togglePlay, step, seek, last, settings, setSettings, mode, hasTimestamps };
+    return { play, togglePlay, step, seek, last, settings, setSettings, mode, hasTimestamps, time, sessions, session };
 }

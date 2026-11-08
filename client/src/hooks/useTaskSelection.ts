@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { indexTasks, isSqliteFile, loadEditsFiles, LogRow, mergeFiles, reconstructStates, TaskIndex } from "../utils/progsnap2";
+import { indexTasks, isSetupRow, isSqliteFile, loadEditsFiles, LogRow, mergeFiles, reconstructStates, Step, TaskIndex } from "../utils/progsnap2";
 
 /** The object's keys in natural order ("s2" before "s10"), as the pickers and tabs list them. */
 const sortedKeys = (o: object | undefined) => Object.keys(o ?? {}).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -7,16 +7,13 @@ const sortedKeys = (o: object | undefined) => Object.keys(o ?? {}).sort((a, b) =
 const keyOrFirst = (o: object | undefined, key: string) => o && key in o ? key : sortedKeys(o)[0] ?? "";
 const NO_FILES: Record<string, LogRow[]> = {};
 
-/** One event on the timeline: which file it edits, and its position among that file's events. */
-type Step = { file: string; local: number };
-
 /**
  * The uploaded log, which subject / assignment / file is selected, and the playback position.
  *
  * Playback runs over a timeline: the selected file's events, or with [followEdits] every file of the
  * assignment interleaved by time. Either way the code shown is one file's, at its position within that file.
  * Choosing a subject or assignment keeps the assignment and file where the new choice has them (else selects the
- * first), and starts playback over.
+ * first), and starts playback over, at the first edit after any setup events ([isSetupRow]).
  */
 export function useTaskSelection() {
     const [loaded, setLoaded] = useState<LogRow[]>([]);
@@ -25,7 +22,7 @@ export function useTaskSelection() {
     const [assignment, setAssignment] = useState("");
     const [chosenFile, setChosenFile] = useState(""); // the file played without followEdits
     const [followEdits, setFollowEdits] = useState(true);
-    const [playback, setPlayback] = useState(0);
+    const [chosenPlayback, setPlayback] = useState<number | null>(null); // null: the timeline's start
 
     const [loading, setLoading] = useState(false);
     const [estimatedLoadTime, setEstimatedLoadTime] = useState<number | null>(null);
@@ -33,32 +30,27 @@ export function useTaskSelection() {
     const [fileNames, setFileNames] = useState<string[]>([]);
 
     const files = index[subject]?.[assignment] ?? NO_FILES;
+    const fileList = useMemo(() => sortedKeys(files), [files]);
     const replays = useMemo(() => Object.fromEntries(Object.entries(files).map(([f, rows]) => [f, reconstructStates(rows)])), [files]);
 
     const logOrder = useMemo(() => new Map(loaded.map((row, i) => [row, i])), [loaded]);
-    const project = useMemo(() => {
-        const rows = mergeFiles(Object.values(files), logOrder);
-        const steps: Step[] = [];
-        const at: Record<string, number[]> = {}; // file → the timeline position of each of its events
-        rows.forEach((row, i) => {
-            const file = String(row.CodeStateSection);
-            steps.push({ file, local: (at[file] ??= []).push(i) - 1 });
-        });
-        return { rows, steps, at };
-    }, [files, logOrder]);
+    const project = useMemo(() => mergeFiles(files, logOrder), [files, logOrder]);
     const single = useMemo(() => {
         const rows = files[chosenFile] ?? [];
-        return { rows, steps: rows.map((_, local): Step => ({ file: chosenFile, local })) };
+        return { rows, steps: rows.map((row, local): Step => ({ file: chosenFile, local, setup: isSetupRow(row) })) };
     }, [files, chosenFile]);
 
     const timeline = followEdits ? project : single;
+    // Claude: a log can open with each file's setup event (its starting contents); start at the first real edit.
+    const start = Math.max(0, timeline.steps.findIndex(step => !step.setup));
+    const playback = chosenPlayback ?? start;
     const { file, local } = timeline.steps[playback] ?? { file: chosenFile, local: 0 };
 
     const selectAssignment = (s: string, a: string, idx = index) => {
         setSubject(s);
         setAssignment(a);
         setChosenFile(keyOrFirst(idx[s]?.[a], chosenFile));
-        setPlayback(0);
+        setPlayback(null);
     };
     // Claude: keeping the assignment lets you compare students on the same one.
     const selectSubject = (s: string, idx = index) => selectAssignment(s, keyOrFirst(idx[s], assignment), idx);
@@ -67,7 +59,7 @@ export function useTaskSelection() {
     const selectFile = (f: string) => {
         if (!followEdits) {
             setChosenFile(f);
-            setPlayback(0);
+            setPlayback(null);
             return;
         }
         const at = project.at[f] ?? [];
@@ -122,7 +114,7 @@ export function useTaskSelection() {
     return {
         subject, subjectList: sortedKeys(index), setSubject: (s: string) => selectSubject(s),
         assignment, assignmentList: sortedKeys(index[subject]), setAssignment: (a: string) => selectAssignment(subject, a),
-        files, fileList: sortedKeys(files), selectFile,
+        files, fileList, selectFile,
         followEdits, toggleFollowEdits,
         /** The events played through, and the position among them. */
         timeline: timeline.rows, steps: timeline.steps, playback, setPlayback,

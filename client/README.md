@@ -12,6 +12,7 @@ Requires Node.js 18+.
 npm install
 npm run dev         # http://localhost:5173, reloads on save
 npm run typecheck   # TypeScript, no emit
+npm test            # unit tests (Vitest)
 npm run build       # production build in dist/
 npm run preview     # serve dist/ locally (http://localhost:4173)
 ```

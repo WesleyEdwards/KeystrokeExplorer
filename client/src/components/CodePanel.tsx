@@ -1,9 +1,53 @@
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import type { editor } from "monaco-editor";
 import Code from "./Code";
 import PlaybackBar from "./PlaybackBar";
 import { CodeHighlight, Edit } from "../utils/types";
 import { usePlayback } from "../hooks/usePlayback";
+import type { Step } from "../utils/progsnap2";
+
+/** Colours for files, in order; the dataviz skill's validated categorical palette. */
+const FILE_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+/** The colour of files that don't get one of their own. */
+const OTHER_COLOR = "#94a3b8";
+
+/**
+ * Returns each of [files]' colour, given out in [files] order. With more files than colours, the most edited
+ * (counted over [steps]) get one each, leaving one colour's worth for the rest to share as OTHER_COLOR.
+ */
+function colorFiles(files: string[], steps: Step[]): Record<string, string> {
+    let colored = files;
+    if (files.length > FILE_COLORS.length) {
+        const count: Record<string, number> = {};
+        for (const { file } of steps) count[file] = (count[file] ?? 0) + 1;
+        const top = new Set([...files].sort((a, b) => (count[b] ?? 0) - (count[a] ?? 0)).slice(0, FILE_COLORS.length - 1));
+        colored = files.filter(f => top.has(f));
+    }
+    return Object.fromEntries(files.map(f => [f, FILE_COLORS[colored.indexOf(f)] ?? OTHER_COLOR]));
+}
+
+/** Returns a CSS gradient of [steps] in up to 300 slices, each in the colour of the file edited most in it. */
+function timelineGradient(steps: Step[], colors: Record<string, string>): string {
+    const n = Math.min(300, steps.length);
+    const sliceColors: string[] = [];
+    for (let k = 0; k < n; k++) {
+        const count = new Map<string, number>();
+        for (let i = Math.floor(k * steps.length / n); i < Math.floor((k + 1) * steps.length / n); i++) {
+            const color = colors[steps[i].file];
+            count.set(color, (count.get(color) ?? 0) + 1);
+        }
+        sliceColors.push([...count].reduce((a, b) => b[1] > a[1] ? b : a)[0]);
+    }
+    // One stop pair per run of slices in the same colour.
+    const stops: string[] = [];
+    let start = 0;
+    sliceColors.forEach((color, k) => {
+        if (sliceColors[k + 1] == color) return;
+        stops.push(`${color} ${start / n * 100}% ${(k + 1) / n * 100}%`);
+        start = k + 1;
+    });
+    return `linear-gradient(to right, ${stops.join(", ")})`;
+}
 
 /** How an edit's text reads in the caption: whitespace made visible, long text cut short. */
 const visible = (text: string) => {
@@ -26,13 +70,15 @@ function EditCaption({ edit }: { edit: Edit | undefined }) {
 }
 
 /** The assignment's files (listed down the side when there are several), the code at the current state, what the edit that produced it did, and the playback controls. */
-export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, codeStates, edits, playback, timelinePlayback, hoverHighlights, editorRef, controls }: {
+export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, steps, codeStates, edits, playback, timelinePlayback, hoverHighlights, editorRef, controls }: {
     files: string[];
     file: string;
     onSelectFile: (file: string) => void;
-    /** Whether playback runs through every file's edits in time order, switching tabs as it goes. */
+    /** Whether playback runs through every file's edits in time order, switching files as it goes. */
     followEdits: boolean;
     onToggleFollowEdits: () => void;
+    /** The timeline the playback bar moves through: which file each event edits. */
+    steps: Step[];
     codeStates: string[];
     edits: Edit[];
     /** The position in this file. */
@@ -48,6 +94,20 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
     useEffect(() => {
         list.current?.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" });
     }, [file]);
+
+    // With edits followed across files, the scrubber shows which file was edited when, and the file list is its
+    // legend and shows each file's progress.
+    const acrossFiles = followEdits && files.length > 1;
+    const colors = useMemo(() => acrossFiles ? colorFiles(files, steps) : {}, [acrossFiles, files, steps]);
+    const track = useMemo(() => acrossFiles ? timelineGradient(steps, colors) : undefined, [acrossFiles, steps, colors]);
+
+    // Each file's edits' timeline positions (not setup events), to count how many have happened by the current event.
+    const positions = useMemo(() => {
+        const at: Record<string, number[]> = {};
+        if (acrossFiles) steps.forEach(({ file, setup }, i) => { if (!setup) (at[file] ??= []).push(i); });
+        return at;
+    }, [acrossFiles, steps]);
+    const editsSoFar = (f: string) => (positions[f] ?? []).findLastIndex(i => i <= timelinePlayback) + 1;
 
     // Files grouped by folder, root files first; `files` is already sorted.
     const folders = new Map<string, string[]>();
@@ -77,20 +137,29 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                         {groups.map(([folder, names]) =>
                             <div key={folder}>
                                 {folder && <div className="truncate px-3 pb-0.5 pt-2 text-xs text-slate-400" title={folder}>{folder}/</div>}
-                                {names.map(f =>
-                                    <button key={f} type="button" aria-current={f == file} onClick={() => onSelectFile(f)} title={f}
-                                        className={`block w-full truncate py-0.5 pr-3 text-left font-mono text-xs ${folder ? "pl-5" : "pl-3"} ${f == file
-                                            ? "bg-blue-100 font-medium text-blue-900"
-                                            : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"}`}>
-                                        {f.split("/").pop()}
-                                    </button>)}
+                                {names.map(f => {
+                                    const soFar = editsSoFar(f);
+                                    return (
+                                        <button key={f} type="button" aria-current={f == file} onClick={() => onSelectFile(f)} title={f}
+                                            className={`flex w-full items-center gap-1.5 py-0.5 pr-2 text-left font-mono text-xs ${folder ? "pl-5" : "pl-3"} ${f == file
+                                                ? "bg-blue-100 font-medium text-blue-900"
+                                                : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"} ${acrossFiles && soFar == 0 ? "opacity-40" : ""}`}>
+                                            {acrossFiles && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colors[f] }} />}
+                                            <span className="min-w-0 flex-1 truncate">{f.split("/").pop()}</span>
+                                            {acrossFiles &&
+                                                <span className="shrink-0 font-sans tabular-nums text-[10px] text-slate-400"
+                                                    title={`${soFar} of ${positions[f]?.length ?? 0} edits so far`}>{soFar}</span>}
+                                        </button>
+                                    );
+                                })}
                             </div>)}
                     </nav>}
                 <div className="min-w-0 flex-1">
                     <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} />
                 </div>
             </div>
-            <PlaybackBar playback={timelinePlayback} controls={controls} disabled={codeStates.length == 0} />
+            <PlaybackBar playback={timelinePlayback} controls={controls} disabled={codeStates.length == 0}
+                track={track} describeEvent={acrossFiles ? i => `Event ${i}: ${steps[i]?.file ?? ""}` : undefined} />
         </section>
     );
 }

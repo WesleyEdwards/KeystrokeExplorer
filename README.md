@@ -100,6 +100,7 @@ before pointing the app at a server you don't control.
 
 ```sh
 cd client && npm run typecheck     # TypeScript, no emit
+cd client && npm test              # unit tests (Vitest)
 cd client && npm run build         # production build into client/dist
 cd server && ./gradlew test        # unit tests plus golden tests of every tree built
 ```

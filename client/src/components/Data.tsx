@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 
 import TopBar from "./TopBar";
-import RightOuterLayer from "./RightOuterLayer";
+import RightOuterLayer, { type PanelTab } from "./RightOuterLayer";
 import CodePanel from "./CodePanel";
 import Spinner from "./Spinner";
 import { DropTarget, EmptyState } from "./DropZone";
@@ -39,8 +39,11 @@ function loadCodeWidth() {
 export default function Data() {
     const data = useTaskSelection();
 
+    const [tab, setTab] = useState<PanelTab>("table");
+
     // Each file's trees live on the server; this holds each file's summary (to fetch trees on demand), keyed by
-    // its rows, once built. A file is built the first time it's shown, and kept until another log is loaded.
+    // its rows, once built. A file is built the first time it's shown with the Tree tab open (so following edits
+    // across many files doesn't build them all), and kept until another log is loaded.
     const [trees, setTrees] = useState(new Map<LogRow[], TreeSessionClient | "failed">());
     const requested = useRef(new Set<LogRow[]>());
     const abortController = useRef(new AbortController());
@@ -78,10 +81,10 @@ export default function Data() {
     }, [data.loaded]);
 
     useEffect(() => {
-        if (data.fileRows.length == 0 || requested.current.has(data.fileRows)) return;
+        if (tab != "tree" || data.fileRows.length == 0 || requested.current.has(data.fileRows)) return;
         requested.current.add(data.fileRows);
         fetchTrees(data.fileRows, abortController.current.signal);
-    }, [data.fileRows]);
+    }, [data.fileRows, tab]);
 
     const fileTrees = trees.get(data.fileRows);
     const treeSession = fileTrees instanceof TreeSessionClient ? fileTrees : null;
@@ -132,6 +135,7 @@ export default function Data() {
                         onSelectFile={data.selectFile}
                         followEdits={data.followEdits}
                         onToggleFollowEdits={data.toggleFollowEdits}
+                        steps={data.steps}
                         codeStates={data.codeStates}
                         edits={data.edits}
                         playback={data.filePlayback}
@@ -162,6 +166,9 @@ export default function Data() {
                         treeHeights={treeHeights}
                         setHoverHighlights={setHoverHighlights}
                         editorRef={editorRef}
+                        sessions={controls.sessions}
+                        tab={tab}
+                        setTab={setTab}
                         playing={controls.play}
                     />
                 </main>}
