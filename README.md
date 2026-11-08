@@ -113,6 +113,12 @@ things live in the code.
 
 ## Deploying
 
+`./deploy.sh` builds both halves, uploads them to the personal server and restarts the service. The
+server-side config it expects (a systemd service and an nginx site that serves the client and proxies `/trees`
+on the same origin) is in [deploy/](deploy/), with install steps at the top of each file.
+
+To host it elsewhere:
+
 - **Server:** `./gradlew installDist` builds a self-contained distribution in `server/build/install/server`.
   Run its `bin/server` on any machine with Java 17+, with a `settings.json` that lists the client's origin under
   `cors.limitToDomains`. Details in the [server README](server/README.md#deploying).
