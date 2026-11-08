@@ -19,28 +19,35 @@ Drop one or more logs anywhere on the page, or use **Choose files** / **Open log
 SQLite logs (`.sqlite`, `.db`) can be mixed; everything you open at once becomes one dataset, replacing the
 previous one. Loading happens in the browser, and a large CSV can take a few seconds.
 
-Once loaded, the top bar has two pickers:
+Once loaded, the top bar has two pickers, sorted naturally (`s2` before `s10`):
 
-- **Subject**: the student (`SubjectID`; for a SQLite log, the file name).
-- **Assignment**: `AssignmentID` (SQLite logs are all under `assignment`).
+- **Subject**: the student (`SubjectID`; for a SQLite log, the file name). The arrows beside it step to the
+  previous or next student, and the count shows where you are.
+- **Assignment**: `AssignmentID`. Hidden for SQLite logs, which record no assignment.
 
-The assignment's files (`CodeStateSection`) are tabs above the code. Each file is replayed separately, unless
-**All files** is on: then playback runs through every file's edits in the order they happened (by
-`ClientTimestamp`, or log order if any edit has no timestamp), and the code panel switches to whichever file
-was just edited. Clicking a tab jumps to that file's latest edit so far (or its first, if it hasn't been
-edited yet). Turning the mode on or off stays on the same edit.
+A picker with only one choice shows just its value. Changing the subject keeps the same assignment (and file)
+if the new student has it, so you can compare students on one assignment. The text beside **Open logs** says
+which logs are loaded; hover it for their names.
 
-Changing the subject, assignment or file (outside **All files**) resets playback to the start. On the main
+The assignment's files (`CodeStateSection`) are tabs above the code, labelled by file name (hover for the full
+path). With **Follow edits** (at the right of the tab row; on by default) playback runs through every file's
+edits in the order they happened (by `ClientTimestamp`, or log order if any edit has no timestamp), and the code
+panel switches to whichever file was just edited. Clicking a tab jumps to that file's latest edit so far (or
+its first, if it hasn't been edited yet). With it off, each file is replayed separately. Turning it on or off
+stays on the same edit.
+
+Changing the subject, assignment or file (outside **Follow edits**) resets playback to the start. On the main
 view, the server builds a file's parse trees the first time it is shown; they are kept until you open other logs.
 
-With **All files** on, the [Table](#table) lists every file's events (with a `CodeStateSection` column), while
+With **Follow edits** on, the [Table](#table) lists every file's events (with a `CodeStateSection` column), while
 the [Tree](#tree) and [Code Process](#code-process) tabs show the file on screen at its own position.
 
 If a file can't be read, or has no `File.Edit` events, the start screen shows why.
 
 ## The code panel and playback
 
-The left panel shows the file as it was after the current event.
+The left panel shows the file as it was after the current event. On a wide screen, drag the divider between
+the two panels to resize them (remembered in this browser); double-click it to go back to the default split.
 
 - The header has a tab per file and says what the current edit did: `− (` for a deletion, `+ self.num` for an
   insertion, then the character offset where it happened. Spaces show as `·` and newlines as `↵`.
@@ -70,7 +77,9 @@ this browser. Replay stops at the last event; pressing play there starts again f
 The table lists every event of the file: its position (`#`), and the log's `EventID`, `EventType`,
 `SourceLocation`, `InsertText`, `DeleteText`, `ClientTimestamp`, `X-Compilable` and `X-Metadata` columns (those
 that exist in the data). Inserted text is green and deleted text red, with whitespace made visible;
-`X-Compilable` shows as a green or red dot. Hover a cut-off cell to see all of it.
+`X-Compilable` shows as a green or red dot. Hover a cut-off cell to see all of it. When the panel is too narrow
+for every column, the least important are hidden first: `X-Metadata`, `EventType`, `EventID`,
+`ClientTimestamp`, `X-Compilable`, `CodeStateSection`, then `SourceLocation`.
 
 - **Click a row** to jump to that event.
 - **Scroll freely** to look around. If the current event scrolls out of view, a **Jump to current event**

@@ -1,4 +1,4 @@
-import type { MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { editor } from "monaco-editor";
 import Code from "./Code";
 import PlaybackBar from "./PlaybackBar";
@@ -26,10 +26,13 @@ function EditCaption({ edit }: { edit: Edit | undefined }) {
 }
 
 /** The assignment's files as tabs, the code at the current state, what the edit that produced it did, and the playback controls. */
-export default function CodePanel({ files, file, onSelectFile, codeStates, edits, playback, timelinePlayback, hoverHighlights, editorRef, controls }: {
+export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, codeStates, edits, playback, timelinePlayback, hoverHighlights, editorRef, controls }: {
     files: string[];
     file: string;
     onSelectFile: (file: string) => void;
+    /** Whether playback runs through every file's edits in time order, switching tabs as it goes. */
+    followEdits: boolean;
+    onToggleFollowEdits: () => void;
     codeStates: string[];
     edits: Edit[];
     /** The position in this file. */
@@ -40,21 +43,33 @@ export default function CodePanel({ files, file, onSelectFile, codeStates, edits
     editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>;
     controls: ReturnType<typeof usePlayback>;
 }) {
+    // Claude: following edits switches tabs on its own, so keep the open one in view.
+    const tabs = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        tabs.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [file]);
+
     return (
         <section className="flex min-h-[24rem] flex-1 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div className="flex h-11 items-center gap-3 border-b border-slate-200 px-2">
-                <div role="tablist" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-lg [scrollbar-width:none] bg-slate-100 p-0.5">
+                <div ref={tabs} role="tablist" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-lg [scrollbar-width:none] bg-slate-100 p-0.5">
                     {files.map(f =>
-                        <button key={f} type="button" role="tab" aria-selected={f == file} onClick={() => onSelectFile(f)}
+                        <button key={f} type="button" role="tab" aria-selected={f == file} onClick={() => onSelectFile(f)} title={f}
                             className={`shrink-0 rounded-md px-3 py-1 font-mono text-sm font-medium transition ${f == file
                                 ? "bg-white text-slate-900 shadow-sm"
                                 : "text-slate-500 hover:text-slate-800"}`}>
-                            {f}
+                            {f.split("/").pop()}
                         </button>)}
                 </div>
                 <div className="flex min-w-0 items-center">
                     <EditCaption edit={edits[playback]} />
                 </div>
+                {files.length > 1 &&
+                    <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 pr-2 text-xs text-slate-600"
+                        title="Replay every file's edits in the order they happened, switching tabs as it goes">
+                        <input type="checkbox" className="h-3.5 w-3.5 accent-blue-600" checked={followEdits} onChange={onToggleFollowEdits} />
+                        Follow edits
+                    </label>}
             </div>
             <div className="min-h-0 flex-1">
                 <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} />

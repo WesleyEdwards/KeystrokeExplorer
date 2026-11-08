@@ -3,6 +3,10 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useContainerDimensions } from "../utils/windowDimensions";
 
 const COLUMNS = ["EventID", "CodeStateSection", "EventType", "SourceLocation", "InsertText", "DeleteText", "ClientTimestamp", "X-Compilable", "X-Metadata"];
+/** The order columns are hidden in as the table narrows, least important first. */
+const DROP_ORDER = ["X-Metadata", "EventType", "EventID", "ClientTimestamp", "X-Compilable", "CodeStateSection", "SourceLocation", "DeleteText", "InsertText"];
+/** The narrowest a column gets before the least important one is hidden. */
+const MIN_COLUMN_WIDTH = 120;
 /** Edit text columns, shown in monospace with whitespace made visible. */
 const TEXT_COLUMNS = new Set(["InsertText", "DeleteText"]);
 const ROW_HEIGHT = 30;
@@ -15,7 +19,8 @@ const visible = (text: string) => text.replace(/\n/g, "↵").replace(/\t/g, "⇥
 /**
  * The whole edit log, freely scrollable; only the rows in view are rendered. The current event snaps to the
  * middle when playback starts and stays there while playing. When paused, stepping only scrolls if the current
- * event has left the view. Clicking a row jumps to that event.
+ * event has left the view. Clicking a row jumps to that event. Less important columns are hidden when the table is
+ * too narrow to show them all.
  */
 export default function Table({ rows: selection, playback, setPlayback, playing }: {
     rows: LogRow[] | undefined;
@@ -25,7 +30,7 @@ export default function Table({ rows: selection, playback, setPlayback, playing 
 }) {
     const rows = selection ?? [];
     // The known columns this log has (in any row: CSV rows can be short).
-    const columns = useMemo(() => {
+    const logColumns = useMemo(() => {
         const present = new Set<string>();
         for (const row of rows) for (const key in row) present.add(key);
         // Claude: the file only varies when the timeline spans files.
@@ -34,7 +39,10 @@ export default function Table({ rows: selection, playback, setPlayback, playing 
     }, [selection]);
 
     const scroller = useRef<HTMLDivElement>(null);
-    const { height } = useContainerDimensions(scroller);
+    const { width, height } = useContainerDimensions(scroller);
+    const fit = Math.max(1, Math.floor((width - 48) / MIN_COLUMN_WIDTH)); // 48: the # column
+    const dropped = DROP_ORDER.filter(c => logColumns.includes(c)).slice(0, Math.max(0, logColumns.length - fit));
+    const columns = logColumns.filter(c => !dropped.includes(c));
     const bodyHeight = Math.max(0, height - HEADER_HEIGHT);
     const [scrollTop, setScrollTop] = useState(0);
 

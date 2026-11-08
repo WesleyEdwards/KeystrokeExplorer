@@ -27,6 +27,14 @@ const toServerEdit = (row: LogRow): BuildTreesRequest["edits"][number] => ({
     compilable: parseCompilable(row["X-Compilable"]),
 });
 
+const CODE_WIDTH_KEY = "keystroke-explorer.codeWidth";
+/** The code panel's share of the width, in percent, before the divider is dragged (the old 2 : 3 split). */
+const DEFAULT_CODE_WIDTH = 40;
+
+function loadCodeWidth() {
+    try { return Number(localStorage.getItem(CODE_WIDTH_KEY)) || DEFAULT_CODE_WIDTH; } catch { return DEFAULT_CODE_WIDTH; }
+}
+
 /** The full explorer: code replay plus the server-built parse trees, edit table and code process chart. */
 export default function Data() {
     const data = useTaskSelection();
@@ -93,6 +101,17 @@ export default function Data() {
         derivedStates: timelineDerived,
     });
 
+    const [codeWidth, setCodeWidthState] = useState(loadCodeWidth);
+    const setCodeWidth = (percent: number) => {
+        setCodeWidthState(percent);
+        try { localStorage.setItem(CODE_WIDTH_KEY, String(percent)); } catch { /* not remembered */ }
+    };
+    const dragDivider = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const main = e.currentTarget.parentElement!.getBoundingClientRect();
+        setCodeWidth(Math.min(80, Math.max(20, (e.clientX - main.left) / main.width * 100)));
+    };
+
     // Before the first load there's nothing to show but the upload prompt. Reloading keeps the panels (and their
     // settings) mounted under the spinner.
     const started = data.codeStates.length > 0 || (data.loading && data.fileNames.length > 0);
@@ -105,11 +124,14 @@ export default function Data() {
 
             {!started
                 ? <EmptyState onFiles={data.loadFiles} error={data.loadError} />
-                : <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto p-4 lg:grid-cols-[minmax(24rem,2fr)_3fr] lg:overflow-hidden">
+                : <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto p-4 lg:grid-cols-[minmax(24rem,var(--code-width))_1rem_minmax(20rem,1fr)] lg:gap-0 lg:overflow-hidden"
+                    style={{ "--code-width": `${codeWidth}%` } as React.CSSProperties}>
                     <CodePanel
                         files={data.fileList}
                         file={data.file}
                         onSelectFile={data.selectFile}
+                        followEdits={data.followEdits}
+                        onToggleFollowEdits={data.toggleFollowEdits}
                         codeStates={data.codeStates}
                         edits={data.edits}
                         playback={data.filePlayback}
@@ -118,6 +140,13 @@ export default function Data() {
                         editorRef={editorRef}
                         controls={controls}
                     />
+                    <div className="group hidden cursor-col-resize touch-none justify-center lg:flex"
+                        title="Drag to resize; double-click to reset"
+                        onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+                        onPointerMove={dragDivider}
+                        onDoubleClick={() => setCodeWidth(DEFAULT_CODE_WIDTH)}>
+                        <div className="w-1 rounded-full group-hover:bg-blue-300 group-active:bg-blue-500" />
+                    </div>
                     <RightOuterLayer
                         treeSession={treeSession}
                         derivedStates={derivedStates}

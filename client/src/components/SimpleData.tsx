@@ -34,6 +34,8 @@ export default function SimpleData() {
                         files={data.fileList}
                         file={data.file}
                         onSelectFile={data.selectFile}
+                        followEdits={data.followEdits}
+                        onToggleFollowEdits={data.toggleFollowEdits}
                         codeStates={data.codeStates}
                         edits={data.edits}
                         playback={data.filePlayback}
