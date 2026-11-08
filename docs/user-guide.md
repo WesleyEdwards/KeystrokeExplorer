@@ -29,10 +29,11 @@ A picker with only one choice shows just its value. Changing the subject keeps t
 if the new student has it, so you can compare students on one assignment. The text beside **Open logs** says
 which logs are loaded; hover it for their names.
 
-The assignment's files (`CodeStateSection`) are tabs above the code, labelled by file name (hover for the full
-path). With **Follow edits** (at the right of the tab row; on by default) playback runs through every file's
+When an assignment has several files (`CodeStateSection`), they're listed to the left of the code, grouped by
+folder (hover a name for the full path). With **Follow edits** (at the right of the code panel's header; on by
+default) playback runs through every file's
 edits in the order they happened (by `ClientTimestamp`, or log order if any edit has no timestamp), and the code
-panel switches to whichever file was just edited. Clicking a tab jumps to that file's latest edit so far (or
+panel switches to whichever file was just edited. Clicking a file jumps to that file's latest edit so far (or
 its first, if it hasn't been edited yet). With it off, each file is replayed separately. Turning it on or off
 stays on the same edit.
 
@@ -49,7 +50,7 @@ If a file can't be read, or has no `File.Edit` events, the start screen shows wh
 The left panel shows the file as it was after the current event. On a wide screen, drag the divider between
 the two panels to resize them (remembered in this browser); double-click it to go back to the default split.
 
-- The header has a tab per file and says what the current edit did: `− (` for a deletion, `+ self.num` for an
+- The header says what the current edit did (and, for a single-file assignment, names the file): `− (` for a deletion, `+ self.num` for an
   insertion, then the character offset where it happened. Spaces show as `·` and newlines as `↵`.
 - In the code, the line of the current edit has a pale green band, inserted text is green, and a red bar marks
   where text was deleted. Hovering a node in the [Tree](#tree) highlights its code in purple.

@@ -25,7 +25,7 @@ function EditCaption({ edit }: { edit: Edit | undefined }) {
     );
 }
 
-/** The assignment's files as tabs, the code at the current state, what the edit that produced it did, and the playback controls. */
+/** The assignment's files (listed down the side when there are several), the code at the current state, what the edit that produced it did, and the playback controls. */
 export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, codeStates, edits, playback, timelinePlayback, hoverHighlights, editorRef, controls }: {
     files: string[];
     file: string;
@@ -43,36 +43,52 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
     editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>;
     controls: ReturnType<typeof usePlayback>;
 }) {
-    // Claude: following edits switches tabs on its own, so keep the open one in view.
-    const tabs = useRef<HTMLDivElement>(null);
+    // Claude: following edits switches files on its own, so keep the open one in view.
+    const list = useRef<HTMLElement>(null);
     useEffect(() => {
-        tabs.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        list.current?.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" });
     }, [file]);
+
+    // Files grouped by folder, root files first; `files` is already sorted.
+    const folders = new Map<string, string[]>();
+    for (const f of files) {
+        const folder = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "";
+        folders.set(folder, [...folders.get(folder) ?? [], f]);
+    }
+    const groups = [...folders].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
 
     return (
         <section className="flex min-h-[24rem] flex-1 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex h-11 items-center gap-3 border-b border-slate-200 px-2">
-                <div ref={tabs} role="tablist" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-lg [scrollbar-width:none] bg-slate-100 p-0.5">
-                    {files.map(f =>
-                        <button key={f} type="button" role="tab" aria-selected={f == file} onClick={() => onSelectFile(f)} title={f}
-                            className={`shrink-0 rounded-md px-3 py-1 font-mono text-sm font-medium transition ${f == file
-                                ? "bg-white text-slate-900 shadow-sm"
-                                : "text-slate-500 hover:text-slate-800"}`}>
-                            {f.split("/").pop()}
-                        </button>)}
-                </div>
+            <div className="flex h-11 items-center gap-3 border-b border-slate-200 px-4">
+                {files.length < 2 && <span className="shrink-0 font-mono text-sm font-medium text-slate-800">{file}</span>}
                 <div className="flex min-w-0 items-center">
                     <EditCaption edit={edits[playback]} />
                 </div>
                 {files.length > 1 &&
-                    <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 pr-2 text-xs text-slate-600"
-                        title="Replay every file's edits in the order they happened, switching tabs as it goes">
+                    <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-slate-600"
+                        title="Replay every file's edits in the order they happened, switching files as it goes">
                         <input type="checkbox" className="h-3.5 w-3.5 accent-blue-600" checked={followEdits} onChange={onToggleFollowEdits} />
                         Follow edits
                     </label>}
             </div>
-            <div className="min-h-0 flex-1">
-                <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} />
+            <div className="flex min-h-0 flex-1">
+                {files.length > 1 &&
+                    <nav ref={list} aria-label="Files" className="w-44 shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 py-1">
+                        {groups.map(([folder, names]) =>
+                            <div key={folder}>
+                                {folder && <div className="truncate px-3 pb-0.5 pt-2 text-xs text-slate-400" title={folder}>{folder}/</div>}
+                                {names.map(f =>
+                                    <button key={f} type="button" aria-current={f == file} onClick={() => onSelectFile(f)} title={f}
+                                        className={`block w-full truncate py-0.5 pr-3 text-left font-mono text-xs ${folder ? "pl-5" : "pl-3"} ${f == file
+                                            ? "bg-blue-100 font-medium text-blue-900"
+                                            : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"}`}>
+                                        {f.split("/").pop()}
+                                    </button>)}
+                            </div>)}
+                    </nav>}
+                <div className="min-w-0 flex-1">
+                    <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} />
+                </div>
             </div>
             <PlaybackBar playback={timelinePlayback} controls={controls} disabled={codeStates.length == 0} />
         </section>
