@@ -57,6 +57,8 @@ export default function Table({ rows: selection, playback, setPlayback, playing 
     useLayoutEffect(() => {
         const el = scroller.current;
         if (!el || bodyHeight == 0) return;
+        // Claude: hiding the tab (display: none) can reset the scroll position without a scroll event.
+        setScrollTop(el.scrollTop);
         if (playing || !inView(playback, el.scrollTop)) centre(playback);
     }, [playback, playing, rows, bodyHeight]);
 
@@ -111,6 +113,9 @@ function Cell({ column, value }: { column: string; value: unknown }) {
     if (column == "X-Compilable" && text != "") {
         const ok = text == "1" || text.toLowerCase() == "true";
         return <td className="px-3"><span className={`inline-block h-2 w-2 rounded-full ${ok ? "bg-green-500" : "bg-red-500"}`} title={ok ? "compiles" : "doesn't compile"} /></td>;
+    }
+    if (column == "CodeStateSection") {
+        return <td className="truncate px-3 font-mono text-xs text-slate-700" title={text}>{text.split("/").pop()}</td>;
     }
     return <td className="truncate px-3 tabular-nums text-slate-700" title={text}>{text}</td>;
 }

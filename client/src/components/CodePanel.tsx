@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { editor } from "monaco-editor";
 import Code from "./Code";
 import PlaybackBar from "./PlaybackBar";
@@ -49,6 +49,14 @@ function timelineGradient(steps: Step[], colors: Record<string, string>): string
     return `linear-gradient(to right, ${stops.join(", ")})`;
 }
 
+const LIST_WIDTH_KEY = "keystroke-explorer.fileListWidth";
+/** The file list's width in pixels before its edge is dragged. */
+const DEFAULT_LIST_WIDTH = 224;
+
+function loadListWidth() {
+    try { return Number(localStorage.getItem(LIST_WIDTH_KEY)) || DEFAULT_LIST_WIDTH; } catch { return DEFAULT_LIST_WIDTH; }
+}
+
 /** How an edit's text reads in the caption: whitespace made visible, long text cut short. */
 const visible = (text: string) => {
     const shown = text.replace(/\n/g, "↵").replace(/\t/g, "⇥").replace(/ /g, "·");
@@ -70,7 +78,7 @@ function EditCaption({ edit }: { edit: Edit | undefined }) {
 }
 
 /** The assignment's files (listed down the side when there are several), the code at the current state, what the edit that produced it did, and the playback controls. */
-export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, steps, codeStates, edits, playback, timelinePlayback, hoverHighlights, editorRef, controls }: {
+export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, steps, codeStates, edits, playback, setPlayback, timelinePlayback, hoverHighlights, editorRef, controls }: {
     files: string[];
     file: string;
     onSelectFile: (file: string) => void;
@@ -83,6 +91,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
     edits: Edit[];
     /** The position in this file. */
     playback: number;
+    setPlayback: (state: number) => void;
     /** The position on the timeline the playback bar moves through, which may span files. */
     timelinePlayback: number;
     hoverHighlights: CodeHighlight[];
@@ -107,6 +116,17 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
         if (acrossFiles) steps.forEach(({ file, setup }, i) => { if (!setup) (at[file] ??= []).push(i); });
         return at;
     }, [acrossFiles, steps]);
+    const [listWidth, setListWidthState] = useState(loadListWidth);
+    const setListWidth = (px: number) => {
+        setListWidthState(px);
+        try { localStorage.setItem(LIST_WIDTH_KEY, String(px)); } catch { /* not remembered */ }
+    };
+    const dragListEdge = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const left = list.current!.getBoundingClientRect().left;
+        setListWidth(Math.round(Math.min(480, Math.max(120, e.clientX - left))));
+    };
+
     const editsSoFar = (f: string) => (positions[f] ?? []).findLastIndex(i => i <= timelinePlayback) + 1;
 
     // Files grouped by folder, root files first; `files` is already sorted.
@@ -133,7 +153,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
             </div>
             <div className="flex min-h-0 flex-1">
                 {files.length > 1 &&
-                    <nav ref={list} aria-label="Files" className="w-44 shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 py-1">
+                    <nav ref={list} aria-label="Files" style={{ width: listWidth }} className="shrink-0 overflow-y-auto bg-slate-50 py-1">
                         {groups.map(([folder, names]) =>
                             <div key={folder}>
                                 {folder && <div className="truncate px-3 pb-0.5 pt-2 text-xs text-slate-400" title={folder}>{folder}/</div>}
@@ -154,8 +174,14 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                                 })}
                             </div>)}
                     </nav>}
+                {files.length > 1 &&
+                    <div className="w-1 shrink-0 cursor-col-resize touch-none border-r border-slate-200 bg-slate-50 hover:bg-blue-300 active:bg-blue-500"
+                        title="Drag to resize; double-click to reset"
+                        onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+                        onPointerMove={dragListEdge}
+                        onDoubleClick={() => setListWidth(DEFAULT_LIST_WIDTH)} />}
                 <div className="min-w-0 flex-1">
-                    <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} />
+                    <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} onJump={setPlayback} />
                 </div>
             </div>
             <PlaybackBar playback={timelinePlayback} controls={controls} disabled={codeStates.length == 0}

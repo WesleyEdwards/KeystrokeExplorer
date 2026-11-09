@@ -31,7 +31,8 @@ if the new student has it, so you can compare students on one assignment. The te
 which logs are loaded; hover it for their names.
 
 When an assignment has several files (`CodeStateSection`), they're listed to the left of the code, grouped by
-folder (hover a name for the full path). With **Follow edits** (at the right of the code panel's header; on by
+folder (hover a name for the full path). Drag the list's right edge to widen it (remembered in this browser);
+double-click the edge to reset it. With **Follow edits** (at the right of the code panel's header; on by
 default) playback runs through every file's
 edits in the order they happened (by `ClientTimestamp`, or log order if any edit has no timestamp), and the code
 panel switches to whichever file was just edited. The playback bar's track is then coloured
@@ -50,6 +51,11 @@ the [Tree](#tree) and [Code Process](#code-process) tabs show the file on screen
 
 If a file can't be read, or has no `File.Edit` events, the start screen shows why.
 
+The address bar keeps the subject, assignment, file, event and **Follow edits** setting
+(`?subject=…&assignment=…&file=…&event=…&follow=…`), so you can bookmark a moment or send it to a colleague.
+Logs aren't stored anywhere, so opening the link shows the start screen; once the same log is loaded, it opens at
+that moment. The link contains the `SubjectID`, so treat it like the data when sharing it.
+
 ## The code panel and playback
 
 The left panel shows the file as it was after the current event. On a wide screen, drag the divider between
@@ -59,6 +65,7 @@ the two panels to resize them (remembered in this browser); double-click it to g
   insertion, then the character offset where it happened. Spaces show as `·` and newlines as `↵`.
 - In the code, the line of the current edit has a pale green band, inserted text is green, and a red bar marks
   where text was deleted. Hovering a node in the [Tree](#tree) highlights its code in purple.
+- **Click a character** to jump to the edit that typed it. Selecting text doesn't jump.
 
 The **playback bar** underneath has buttons for first event, previous, play/pause, next and last event, a
 scrubber, and the position as `event / last event`. Events are numbered from 0, in timeline order. If the log
@@ -86,7 +93,8 @@ this browser. Replay stops at the last event; pressing play there starts again f
 
 ![The table next to the code](images/explorer-table.png)
 
-The table lists every event of the file: its position (`#`), and the log's `EventID`, `EventType`,
+The table lists every event of the file (with **Follow edits**, of every file, and a `CodeStateSection` column
+showing each file's name; hover it for the full path): its position (`#`), and the log's `EventID`, `EventType`,
 `SourceLocation`, `InsertText`, `DeleteText`, `ClientTimestamp`, `X-Compilable` and `X-Metadata` columns (those
 that exist in the data). Inserted text is green and deleted text red, with whitespace made visible;
 `X-Compilable` shows as a green or red dot. Hover a cut-off cell to see all of it. When the panel is too narrow
@@ -102,8 +110,9 @@ for every column, the least important are hidden first: `X-Metadata`, `EventType
 ## Tree
 
 The Tree tab shows the parse tree of the code at the current event, root on the left. Trees are built by the
-server when you open a file, which takes a while for long sessions (around 6 s for 1,300 edits); a spinner
-shows meanwhile. If the server can't be reached, the tab says so.
+server when you open a file, which takes a while for long sessions (around 6 s for 1,300 edits); meanwhile the
+tab shows how far the build has got (parsing, then bridging, then storing). Switching to another tab keeps the
+tree and its selection, so coming back is instant. If the server can't be reached, the tab says so.
 
 **States that don't compile** get a **bridging tree** when possible: a tree derived from the nearest states that
 do parse, with the text typed in between attached as *transient* nodes. Before the first state that compiles

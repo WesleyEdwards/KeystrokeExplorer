@@ -72,6 +72,11 @@ one summary per edit (`derived`, and the `size` and `height` of its tree: 0 for 
 state has no tree). The session id is a hash of the request, so building the same log
 again is instant while it is cached.
 
+To follow a long build, add a query parameter with an id of your choosing, `POST /trees?progress={id}`, and
+poll `GET /trees/progress/{id}` while the request runs. It returns `{ "stage", "done", "total" }`: `stage` is
+`queued`, `parsing`, `deriving` (bridging trees) or `storing`, and `done` of `total` counts states in that stage
+(both 0 for `queued` and `storing`). It returns `null` before the build reaches the server and after it ends.
+
 ### `GET /trees/{sessionId}/states/{state}`: one state's tree
 
 Query parameters mirror the client's tree settings: `pruned` (collapse single-child chains, default true),

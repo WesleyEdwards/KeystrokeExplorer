@@ -13,18 +13,22 @@ import '../css/tree.css'
 import mapNodeNames from "../utils/mapNodeNames"
 import { Node } from "../utils/Node";
 import { CodeHighlight } from "../utils/types";
-import { Coverage, DisplayOptions, NodeInfo, StateTree, TreeSessionClient } from "../utils/treeApi";
+import { BuildProgress, Coverage, DisplayOptions, NodeInfo, StateTree, TreeSessionClient } from "../utils/treeApi";
 import TreeSizeChart from "./TreeSizeChart";
 import CollapsibleTreeDraw from './CollapsibleTreeDraw'
 import Spinner from "./Spinner";
 
 export type TreeProps = {
+    /** Whether the tab is showing; while it isn't, trees aren't fetched or drawn. */
+    active: boolean;
     treeSession: TreeSessionClient | null;
     derivedStates: boolean[];
     playback: number;
     setPlayback: (state: number) => void;
     codeStates: string[];
     fetchSuccess: boolean;
+    /** How far the server has got building this file's trees, while it does. */
+    buildProgress: BuildProgress | null;
     treeSizes: (number | null)[];
     treeHeights: (number | null)[];
     setHoverHighlights: (highlights: CodeHighlight[]) => void;
@@ -43,7 +47,7 @@ type Selection = { node: NodeInfo; first: NodeInfo; last: NodeInfo; label: strin
 
 // Trees are fetched from the server one state at a time (see utils/treeApi.ts). Pruning, auto-collapse,
 // sibling combining and node-history walks also run on the server.
-export default function Tree({ treeSession, derivedStates, playback, setPlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, showPruned, showDerived, showChart, autoPrune, pruneBefore, pruneAfter, autoCombine }: TreeProps) {
+export default function Tree({ active, treeSession, derivedStates, playback, setPlayback, codeStates, fetchSuccess, buildProgress, treeSizes, treeHeights, setHoverHighlights, editorRef, showPruned, showDerived, showChart, autoPrune, pruneBefore, pruneAfter, autoCombine }: TreeProps) {
     const loading = !treeSession && fetchSuccess && codeStates.length > 0
 
     const [selection, setSelection] = useState<Selection | null>(null)
@@ -69,10 +73,8 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
     const optionsKey = JSON.stringify(options)
 
     useEffect(() => {
-        const size = d3.select<SVGSVGElement, unknown>("svg#tree").node()!.getBoundingClientRect();
         zoom.current = d3.zoom<SVGSVGElement, unknown>()
             .scaleExtent([0.8, 4])
-            .translateExtent([[-200, -100], [size.width + 300, size.height + 100]])
             .on("zoom", e => {
                 d3.select("g#links").attr("transform", e.transform)
                 d3.select("g#nodes").attr("transform", e.transform)
@@ -97,7 +99,7 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
     }
 
     useEffect(() => {
-        if (!treeSession) return;
+        if (!treeSession || !active) return;
         const request = ++drawRequest.current
         const target = playback
         const run = async () => {
@@ -116,7 +118,7 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
             }
         }
         run().catch(error => console.error(`Failed to load the tree for state ${target}:`, error))
-    }, [treeSession, playback, showDerived, optionsKey])
+    }, [treeSession, playback, showDerived, optionsKey, active])
 
     const clearTree = () => {
         d3.select("g#links").selectAll("*").remove();
@@ -169,6 +171,8 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
                 uncollapseRight,
             })
             const svg = d3.select<SVGSVGElement, unknown>("svg#tree")
+            const size = svg.node()!.getBoundingClientRect()
+            zoom.current!.translateExtent([[-200, -100], [size.width + 300, size.height + 100]])
             zoom.current!.scaleTo(svg, 1)
             zoom.current!.translateTo(svg, -50, 0, [0, 0])
             svg.call(zoom.current!);
@@ -200,7 +204,7 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
                         The tree server didn't respond. Check that it's running (<code className="font-mono">./gradlew run</code> in <code className="font-mono">server/</code>)
                         and reload the log.
                     </Notice>}
-                {loading && <Spinner caption="Building parse trees…" />}
+                {loading && <Spinner caption={buildCaption(buildProgress)} />}
                 {fetchSuccess && !loading && blankReason && <Notice>{blankReason}</Notice>}
 
                 {selection &&
@@ -243,6 +247,17 @@ export default function Tree({ treeSession, derivedStates, playback, setPlayback
                 </div>}
         </div>
     )
+}
+
+function buildCaption(progress: BuildProgress | null) {
+    const count = progress && `${progress.done.toLocaleString()} of ${progress.total.toLocaleString()}`;
+    switch (progress?.stage) {
+        case "queued": return "Waiting for other builds to finish…";
+        case "parsing": return `Building parse trees: parsing state ${count}…`;
+        case "deriving": return `Building parse trees: bridging state ${count}…`;
+        case "storing": return "Building parse trees: storing them…";
+        default: return "Building parse trees…";
+    }
 }
 
 /** How many of the task's states have a parsed tree, a bridging tree, or none. */

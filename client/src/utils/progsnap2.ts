@@ -74,6 +74,17 @@ export function reconstructStates(selection: LogRow[]): { codeStates: string[]; 
     return { codeStates, edits };
 }
 
+/** Returns, for each character of the code after edit [state], the index of the edit that inserted it. */
+export function insertedBy(edits: Edit[], state: number): number[] {
+    let owners: number[] = [];
+    for (let i = 0; i <= state; i++) {
+        const { location, insertText, deleteText } = edits[i];
+        const at = location ?? owners.length; // Claude: as reconstructStates' slice(0, undefined) does
+        owners = owners.slice(0, at).concat(new Array<number>(insertText.length).fill(i), owners.slice(at + deleteText.length));
+    }
+    return owners;
+}
+
 /**
  * Returns when [row]'s event happened, in ms, or `NaN` if the log doesn't say. Numbers are taken as milliseconds
  * (as the SQLite converter writes them); ProgSnap2's ISO 8601 dates arrive as Dates (Papa's dynamicTyping

@@ -38,13 +38,12 @@ A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests uncha
   change (then regenerate the golden files and check the result), not just a refactor. Note that the large
   pastes in the blackjack fixture (states 139, 662, 663) end up with no tree anyway: `checkForErrors` rejects
   the derived tree after it is built.
-- [ ] **Builds give no progress and block for the whole build.** `POST /trees` returns only when every state is
-  done (timeout 4 minutes), so the client can only show a spinner. Options, cheapest first: (a) a progress
-  endpoint the client polls while the build runs (`GET /trees/{sessionId}/progress` reporting states parsed /
-  derived, needing the session id before the build finishes, e.g. returned by a non-blocking `POST`); (b) stream
-  the summary as states finish (server-sent events or chunked JSON); (c) make early states browsable before the
-  build ends. (c) is hardest: bridging trees need the *next* compilable state and the temporal links are built
-  in order, so a state is only final once the next compilable state after it has been processed.
+- [x] **Builds gave no progress.** The client sends `POST /trees?progress={id}` and polls
+  `GET /trees/progress/{id}` twice a second; the Tree tab shows the stage and state count. The build still blocks
+  until done. Still open: no progress through `storing` (`TreeStore.from`, ~30% of a build), and making early
+  states browsable before the build ends. That is hard: bridging trees need the *next* compilable state and the
+  temporal links are built in order, so a state is only final once the next compilable state after it has been
+  processed.
 - [ ] **Every state stores a complete tree.** ~2.2M nodes for 1,340 states (~1,600 per state), ~150 MB per
   cached session, though most edits change one token. Sharing unchanged subtrees between consecutive states
   (structural sharing / a persistent tree) would cut memory several-fold and shrink `TreeStore.from`, letting
@@ -67,9 +66,8 @@ A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests uncha
   output identical to the old code on 3,000 random logs, ~30x faster on 20k edits), drawn to a `<canvas>`
   instead of thousands of SVG rects rasterized through `save-svg-as-png` (removed). The playbar is a separate
   element moved with a CSS transform, so playback never redraws the chart.
-- [ ] **Switching tabs throws work away.** `RightOuterLayer` mounts tabs with `tab == "..." &&`, so every
-  switch rebuilds the code process chart and remounts `Tree`, dropping its `treeCache` (trees are refetched).
-  Keep tabs mounted and hide inactive ones, or lift the cache into `Data`.
+- [x] **Switching tabs threw work away.** Every tab now stays mounted and is hidden when inactive; the Tree
+  doesn't fetch or draw while hidden, so switching back keeps its trees, selection and the chart.
 - [ ] **Every code state is stored as a full string.** `reconstructStates` (`utils/progsnap2.ts`) keeps one copy
   of the file per event: memory is events x file size (50k events of a 5 KB file is ~250 MB). Store a
   checkpoint every ~100 events and replay forward from the nearest one.
@@ -104,14 +102,12 @@ Ideas from reviewing the multi-file ("Follow edits") work, roughly in priority o
 - [x] **Show work sessions and real time.** The playback bar shows the event's date and time and its work
   session (a pause over 10 minutes starts one); `n` / `p` jump between sessions. Possible follow-up: mark the
   session starts on the scrubber.
-- [ ] **Click code to see when it was typed.** Clicking a character in the editor jumps to the edit that
-  inserted it. `utils/codeProcessModel.ts` may already track which edit inserted each character.
-- [ ] **Put the selection in the URL.** Subject, assignment, file and event in the address, so a moment can be
-  bookmarked or sent to a colleague (who still needs the same log loaded: logs aren't stored anywhere).
-- [ ] **Show `CodeStateSection` as file names in the Table.** With Follow edits on, full paths are cut off
-  (`submit/MIPSR…`); show the file name with the path on hover, as the file list does.
-- [ ] **The file list is narrow.** At 11rem, long names (`RegisterAllocator.java`, `ExpressionStatement.java`)
-  are cut off. Widen it, or make it draggable like the divider between the panels.
+- [x] **Click code to see when it was typed.** Clicking a character (without selecting) jumps to the edit that
+  inserted it (`insertedBy` in `utils/progsnap2.ts`, replayed on each click).
+- [x] **Put the selection in the URL.** Subject, assignment, file, event and Follow edits are in the address;
+  loading a log opens that moment if the log has it (logs still aren't stored anywhere).
+- [x] **Show `CodeStateSection` as file names in the Table**, with the full path on hover.
+- [x] **The file list was narrow.** It starts at 14rem and its edge can be dragged (remembered per browser).
 
 ## Code process chart correctness
 
@@ -120,6 +116,9 @@ Ideas from reviewing the multi-file ("Follow edits") work, roughly in priority o
   `utils/codeProcessModel.ts` now keeps sentinels at both ends of its list, so every insert goes the same way:
   directly before the next live character (after any deleted ones there), or at the very end. It matches a
   brute-force reference on 3,000 random logs; the blackjack fixture never hit either bug, so its chart is unchanged.
+- [x] **Deletes past the end of the file crashed the chart.** Real logs have them (46 of the CSVs in `datasets/`);
+  the model now deletes only what exists, as the replay does, and matches the replay on all 1,082 files in
+  `datasets/split`.
 
 ## Robustness / security
 

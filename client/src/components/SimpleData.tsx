@@ -40,6 +40,7 @@ export default function SimpleData() {
                         codeStates={data.codeStates}
                         edits={data.edits}
                         playback={data.filePlayback}
+                        setPlayback={data.setFilePlayback}
                         timelinePlayback={data.playback}
                         hoverHighlights={NO_HIGHLIGHTS}
                         editorRef={editorRef}

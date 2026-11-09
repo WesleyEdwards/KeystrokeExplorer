@@ -1,6 +1,7 @@
 import type { editor, IPosition, IRange } from 'monaco-editor';
 import { lazy, MutableRefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { CodeHighlight, Edit } from '../utils/types';
+import { insertedBy } from '../utils/progsnap2';
 
 import "../css/code.css"
 
@@ -32,15 +33,18 @@ const range = (startLineNumber: number, startColumn: number, endLineNumber: numb
  * The code at the current state, with the edit that produced it highlighted (and any `hoverHighlights`, e.g. the
  * code under the hovered tree node). Monaco itself is loaded by @monaco-editor/react; only its types are imported.
  *
+ * Clicking a character (without selecting text) calls [onJump] with the edit that typed it.
+ *
  * The editor is uncontrolled: the text is set once per state, and hovering only swaps its own decorations.
  * It fills its parent, which needs a definite height.
  */
-export default function Code({ codeStates, playback, edits, hoverHighlights, editorRef }: {
+export default function Code({ codeStates, playback, edits, hoverHighlights, editorRef, onJump }: {
     codeStates: string[];
     playback: number;
     edits: Edit[];
     hoverHighlights: CodeHighlight[];
     editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>;
+    onJump?: (state: number) => void;
 }) {
     const code = codeStates[playback] ?? "";
     const edit = edits[playback];
@@ -103,6 +107,21 @@ export default function Code({ codeStates, playback, edits, hoverHighlights, edi
         applyHover();
         reveal();
     }, [hoverHighlights]);
+
+    useEffect(() => {
+        if (!ed || !onJump) return;
+        const subscription = ed.onMouseUp(e => {
+            // Claude: 6 is MouseTargetType.CONTENT_TEXT; the enum would pull Monaco into the main chunk.
+            if (e.target.type != 6 || !ed.getSelection()?.isEmpty()) return;
+            // The position is the caret nearest the click: after the character if its right half was clicked.
+            const caret = ed.getScrolledVisiblePosition(e.target.position)!;
+            const mouseX = e.event.posx - ed.getDomNode()!.getBoundingClientRect().left;
+            const offset = ed.getModel()!.getOffsetAt(e.target.position) - (caret.left > mouseX ? 1 : 0);
+            const by = insertedBy(edits, playback)[offset];
+            if (by != null) onJump(by);
+        });
+        return () => subscription.dispose();
+    }, [ed, onJump, edits, playback]);
 
     return (
         <div className="relative h-full w-full">

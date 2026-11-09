@@ -38,7 +38,7 @@ const HOTKEYS: [string[], string][] = [
 export type PanelTab = typeof TABS[number]["id"];
 
 type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "codeStates" |
-    "fetchSuccess" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & {
+    "fetchSuccess" | "buildProgress" | "treeSizes" | "treeHeights" | "setHoverHighlights" | "editorRef"> & {
     /** The events played through (one file's, or the whole assignment's), and the position among them. */
     timeline: LogRow[];
     playback: number;
@@ -58,10 +58,11 @@ type RightOuterLayerProps = Pick<TreeProps, "treeSession" | "derivedStates" | "c
 /**
  * The tabbed panel (edit table, parse tree, code process chart, work schedule) with its settings and hotkeys drawers.
  * The Table and Schedule follow the whole timeline; the Tree and Code Process chart show the file on screen.
+ * Every tab stays mounted while hidden, so switching back doesn't rebuild the chart or refetch trees.
  * Memoized: every prop is stable apart from the playback positions, so hovering a tree node (which re-renders Data to update
  * the editor) doesn't re-render the panel.
  */
-export default memo(function RightOuterLayer({ treeSession, derivedStates, timeline, playback, setPlayback, fileRows, filePlayback, setFilePlayback, codeStates, fetchSuccess, treeSizes, treeHeights, setHoverHighlights, editorRef, sessions, tab, setTab, playing }: RightOuterLayerProps) {
+export default memo(function RightOuterLayer({ treeSession, derivedStates, timeline, playback, setPlayback, fileRows, filePlayback, setFilePlayback, codeStates, fetchSuccess, buildProgress, treeSizes, treeHeights, setHoverHighlights, editorRef, sessions, tab, setTab, playing }: RightOuterLayerProps) {
 
     // Settings
     const [showPruned, setShowPruned] = useState(true)
@@ -98,14 +99,16 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, timel
                 </div>
             </div>
             <div className="relative min-h-0 flex-1">
-                {tab == "tree" &&
+                <div className={tab == "tree" ? "h-full" : "hidden"}>
                     <Tree
+                        active={tab == "tree"}
                         treeSession={treeSession}
                         derivedStates={derivedStates}
                         playback={filePlayback}
                         setPlayback={setFilePlayback}
                         codeStates={codeStates}
                         fetchSuccess={fetchSuccess}
+                        buildProgress={buildProgress}
                         treeSizes={treeSizes}
                         treeHeights={treeHeights}
                         setHoverHighlights={setHoverHighlights}
@@ -117,10 +120,17 @@ export default memo(function RightOuterLayer({ treeSession, derivedStates, timel
                         pruneBefore={pruneBefore}
                         pruneAfter={pruneAfter}
                         autoCombine={autoCombine}
-                    />}
-                {tab == "table" && <Table rows={timeline} playback={playback} setPlayback={setPlayback} playing={playing} />}
-                {tab == "codeProcess" && <CodeProcess rows={fileRows} playback={filePlayback} setPlayback={setFilePlayback} />}
-                {tab == "schedule" && <Schedule sessions={sessions} rows={timeline} playback={playback} setPlayback={setPlayback} />}
+                    />
+                </div>
+                <div className={tab == "table" ? "h-full" : "hidden"}>
+                    <Table rows={timeline} playback={playback} setPlayback={setPlayback} playing={playing} />
+                </div>
+                <div className={tab == "codeProcess" ? "h-full" : "hidden"}>
+                    <CodeProcess rows={fileRows} playback={filePlayback} setPlayback={setFilePlayback} />
+                </div>
+                <div className={tab == "schedule" ? "h-full" : "hidden"}>
+                    <Schedule sessions={sessions} rows={timeline} playback={playback} setPlayback={setPlayback} />
+                </div>
             </div>
 
             <Drawer open={settingsOpen} anchor="right" onClose={() => setSettingsOpen(false)}>

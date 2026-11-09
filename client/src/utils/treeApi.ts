@@ -74,8 +74,24 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     return (text ? JSON.parse(text) : null) as T;
 }
 
-export function buildTrees(request: BuildTreesRequest, signal?: AbortSignal): Promise<TreeSessionSummary> {
-    return call("/trees", { method: "POST", body: JSON.stringify(request), signal });
+/** How far a running build has got: `done` of `total` states in this stage (both 0 for `queued` and `storing`). */
+export type BuildProgress = { stage: "queued" | "parsing" | "deriving" | "storing"; done: number; total: number };
+
+/** Builds the trees for [request], calling [onProgress] about twice a second while the server works. */
+export async function buildTrees(request: BuildTreesRequest, signal?: AbortSignal, onProgress?: (progress: BuildProgress) => void): Promise<TreeSessionSummary> {
+    const progressId = Math.random().toString(36).slice(2);
+    const build = call<TreeSessionSummary>(`/trees?progress=${progressId}`, { method: "POST", body: JSON.stringify(request), signal });
+    if (!onProgress) return build;
+    let finished = false;
+    build.catch(() => {}).finally(() => { finished = true; });
+    (async () => {
+        while (!finished && !signal?.aborted) {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            const progress = await call<BuildProgress | null>(`/trees/progress/${progressId}`, { signal }).catch(() => null);
+            if (progress && !finished) onProgress(progress);
+        }
+    })();
+    return build;
 }
 
 /** A handle on one built task. Remembers the request so an expired session can be rebuilt transparently. */

@@ -6,7 +6,7 @@ import RightOuterLayer, { type PanelTab } from "./RightOuterLayer";
 import CodePanel from "./CodePanel";
 import Spinner from "./Spinner";
 import { DropTarget, EmptyState } from "./DropZone";
-import { buildTrees, BuildTreesRequest, TreeSessionClient } from "../utils/treeApi";
+import { buildTrees, BuildProgress, BuildTreesRequest, TreeSessionClient } from "../utils/treeApi";
 import { CodeHighlight } from "../utils/types";
 import type { LogRow } from "../utils/progsnap2";
 import { useTaskSelection } from "../hooks/useTaskSelection";
@@ -45,6 +45,8 @@ export default function Data() {
     // its rows, once built. A file is built the first time it's shown with the Tree tab open (so following edits
     // across many files doesn't build them all), and kept until another log is loaded.
     const [trees, setTrees] = useState(new Map<LogRow[], TreeSessionClient | "failed">());
+    // How far each file's build has got while it runs.
+    const [progress, setProgress] = useState(new Map<LogRow[], BuildProgress>());
     const requested = useRef(new Set<LogRow[]>());
     const abortController = useRef(new AbortController());
 
@@ -61,7 +63,7 @@ export default function Data() {
             edits: rows.map(toServerEdit),
         };
         try {
-            const summary = await buildTrees(request, signal);
+            const summary = await buildTrees(request, signal, p => setProgress(m => new Map(m).set(rows, p)));
             setTrees(t => new Map(t).set(rows, new TreeSessionClient(summary, request)));
             console.log(`Built ${summary.states.length} trees for ${summary.key} in ${Date.now() - startTime} ms`);
         } catch (error) {
@@ -78,6 +80,7 @@ export default function Data() {
         abortController.current = new AbortController();
         requested.current.clear();
         setTrees(new Map());
+        setProgress(new Map());
     }, [data.loaded]);
 
     useEffect(() => {
@@ -139,6 +142,7 @@ export default function Data() {
                         codeStates={data.codeStates}
                         edits={data.edits}
                         playback={data.filePlayback}
+                        setPlayback={data.setFilePlayback}
                         timelinePlayback={data.playback}
                         hoverHighlights={hoverHighlights}
                         editorRef={editorRef}
@@ -162,6 +166,7 @@ export default function Data() {
                         setFilePlayback={data.setFilePlayback}
                         codeStates={data.codeStates}
                         fetchSuccess={fileTrees != "failed"}
+                        buildProgress={progress.get(data.fileRows) ?? null}
                         treeSizes={treeSizes}
                         treeHeights={treeHeights}
                         setHoverHighlights={setHoverHighlights}

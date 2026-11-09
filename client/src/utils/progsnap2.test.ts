@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LogRow, mergeFiles, SESSION_GAP, workSessions } from "./progsnap2";
+import { insertedBy, LogRow, mergeFiles, SESSION_GAP, workSessions } from "./progsnap2";
+import { Edit } from "./types";
 
 /** An edit row of [file] at [time]; [name] only labels it in assertions. */
 const row = (file: string, time: unknown, name: string): LogRow => ({ CodeStateSection: file, ClientTimestamp: time, name });
@@ -105,5 +106,15 @@ describe("workSessions", () => {
     it("is empty without usable timestamps", () => {
         expect(workSessions([at(0), { EventType: "File.Edit", ClientTimestamp: "" }])).toEqual([]);
         expect(workSessions([])).toEqual([]);
+    });
+});
+
+describe("insertedBy", () => {
+    const edits = [new Edit(0, "ab", ""), new Edit(1, "XY", ""), new Edit(2, "", "Y"), new Edit(0, "c", "a")];
+
+    it("names the edit that typed each character", () => {
+        expect(insertedBy(edits, 1)).toEqual([0, 1, 1, 0]); // aXYb
+        expect(insertedBy(edits, 2)).toEqual([0, 1, 0]); // aXb
+        expect(insertedBy(edits, 3)).toEqual([3, 1, 0]); // cXb
     });
 });

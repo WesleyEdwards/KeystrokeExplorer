@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
+import parser.BuildProgress
 import parser.KeystrokeEdit
 import parser.ParseSession
 import parser.Reconstruction
@@ -68,35 +69,56 @@ class TreeService(private val limits: BuildLimits) {
     )
     private val cacheLock = Mutex()
     private val cache = LinkedHashMap<String, Deferred<TreeSession>>(16, 0.75f, true)
+    /** Builds in progress, by session id. */
+    private val building = ConcurrentHashMap<String, BuildProgress>()
+    /** The session id each client-chosen progress id is waiting for, while its request runs. */
+    private val watching = ConcurrentHashMap<String, String>()
 
-    /** Builds (or reuses) the trees for [request]. Identical requests share one session. */
-    suspend fun open(request: BuildTreesRequest): TreeSession {
+    /**
+     * Builds (or reuses) the trees for [request]. Identical requests share one session.
+     *
+     * While this runs, [progress] returns how far the build has got under [progressId], if one is given.
+     */
+    suspend fun open(request: BuildTreesRequest, progressId: String? = null): TreeSession {
         validate(request, limits)
         val id = sessionId(request)
-        val (deferred, owner) = cacheLock.withLock {
-            cache[id]?.let { return@withLock it to false }
-            val created = CompletableDeferred<TreeSession>()
-            cache[id] = created
-            created to true
-        }
-        if (owner) {
-            try {
-                (deferred as CompletableDeferred).complete(build(id, request))
-                cacheLock.withLock { evict() }
-            } catch (e: Throwable) {
-                cacheLock.withLock { cache.remove(id) }
-                (deferred as CompletableDeferred).completeExceptionally(
-                    if (e is CancellationException) HttpStatusException(
-                        status = HttpStatus.ServiceUnavailable,
-                        detail = TreeErrors.BUILD_CANCELLED,
-                        message = "Another request building these trees was cancelled; retry.",
-                    ) else e
-                )
-                throw e
+        if (progressId != null) watching[progressId] = id
+        try {
+            val (deferred, owner) = cacheLock.withLock {
+                cache[id]?.let { return@withLock it to false }
+                val created = CompletableDeferred<TreeSession>()
+                cache[id] = created
+                created to true
             }
+            if (owner) {
+                val progress = BuildProgress()
+                building[id] = progress
+                try {
+                    (deferred as CompletableDeferred).complete(build(id, request, progress))
+                    cacheLock.withLock { evict() }
+                } catch (e: Throwable) {
+                    cacheLock.withLock { cache.remove(id) }
+                    (deferred as CompletableDeferred).completeExceptionally(
+                        if (e is CancellationException) HttpStatusException(
+                            status = HttpStatus.ServiceUnavailable,
+                            detail = TreeErrors.BUILD_CANCELLED,
+                            message = "Another request building these trees was cancelled; retry.",
+                        ) else e
+                    )
+                    throw e
+                } finally {
+                    building.remove(id)
+                }
+            }
+            return deferred.await()
+        } finally {
+            if (progressId != null) watching.remove(progressId)
         }
-        return deferred.await()
     }
+
+    /** How far the build watched under [progressId] has got; null once it has finished, or if there's no such build. */
+    fun progress(progressId: String): BuildProgressInfo? =
+        watching[progressId]?.let { building[it] }?.let { BuildProgressInfo(it.stage, it.done, it.total) }
 
     /** A previously built session. Sessions expire when the cache needs room; the client then rebuilds. */
     suspend fun session(id: String): TreeSession {
@@ -108,7 +130,7 @@ class TreeService(private val limits: BuildLimits) {
         return deferred.await()
     }
 
-    private suspend fun build(id: String, request: BuildTreesRequest): TreeSession {
+    private suspend fun build(id: String, request: BuildTreesRequest, progress: BuildProgress): TreeSession {
         val edits = request.edits.map {
             // A missing X-Compilable value means "let the parser decide": Reconstruction attempts a parse
             // and falls back to UNCOMPILABLE when it fails.
@@ -122,7 +144,7 @@ class TreeService(private val limits: BuildLimits) {
                 ParseSession.run {
                     val t0 = System.nanoTime()
                     val reconstruction = try {
-                        Reconstruction(request.key, edits)
+                        Reconstruction(request.key, edits, progress)
                     } catch (e: ParseSession.CancelledException) {
                         throw e
                     } catch (e: Exception) {
@@ -134,6 +156,7 @@ class TreeService(private val limits: BuildLimits) {
                         )
                     }
                     val t1 = System.nanoTime()
+                    progress.start("storing", 0)
                     val coverage = Coverage(reconstruction.parsedStates, reconstruction.bridgedStates, reconstruction.statesWithoutTree)
                     val store = TreeStore.from(request.key, coverage, reconstruction.derivedTrees)
                     val t2 = System.nanoTime()

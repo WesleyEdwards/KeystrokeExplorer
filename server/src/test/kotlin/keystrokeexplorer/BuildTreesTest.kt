@@ -3,7 +3,9 @@ package keystrokeexplorer
 import com.lightningkite.lightningserver.HttpStatusException
 import com.lightningkite.lightningserver.runtime.test.testBlocking
 import com.lightningkite.lightningserver.typed.test
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
@@ -113,6 +115,23 @@ class BuildTreesTest {
         service.session(a)
         service.session(c)
         assertEquals(TreeErrors.SESSION_EXPIRED, assertFailsWith<HttpStatusException> { service.session(TreeService.sessionId(typed("b = 2\n"))) }.detail)
+    }
+
+    @Test
+    fun reportsProgressWhileBuilding() = runBlocking {
+        val service = TreeService(BuildLimits())
+        val request = typed(program.repeat(10))
+        val build = async(Dispatchers.Default) { service.open(request, progressId = "p1") }
+        val seen = mutableSetOf<BuildProgressInfo>()
+        while (!build.isCompleted) {
+            service.progress("p1")?.let { seen += it }
+            delay(5)
+        }
+        build.await()
+        assertTrue(seen.any { it.stage == "parsing" && it.total == request.edits.size }, "saw $seen")
+        assertTrue(seen.all { it.done <= it.total })
+        assertNull(service.progress("p1"))
+        assertNull(service.progress("unknown"))
     }
 
     @Test

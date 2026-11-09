@@ -23,13 +23,16 @@ public class Reconstruction {
     /** How many states parsed, got a bridging tree, or got no tree; they add up to the number of edits. */
     public int parsedStates, bridgedStates, statesWithoutTree;
 
-    /** Must be called inside {@link ParseSession#run}. */
-    public Reconstruction(String label, List<KeystrokeEdit> edits) {
+    private final BuildProgress progress;
+
+    /** Must be called inside {@link ParseSession#run}. Reports its stages and states done to {@code progress}. */
+    public Reconstruction(String label, List<KeystrokeEdit> edits, BuildProgress progress) {
         if (edits.isEmpty()) {
             throw new IllegalArgumentException("At least one edit is required");
         }
         this.label = label;
         this.edits = List.copyOf(edits);
+        this.progress = progress;
         this.reconstruct();
     }
 
@@ -39,8 +42,10 @@ public class Reconstruction {
         this.codeStates.add(state);
         this.createCorrespondance(0, state, "", true);
 
+        progress.start("parsing", edits.size());
         for (KeystrokeEdit edit : edits) {
             ParseSession.checkCancelled();
+            progress.done++;
             int i = edit.location();
 
             String insertText = edit.insertText();
@@ -125,8 +130,10 @@ public class Reconstruction {
      * Creates BPTs for all uncompilable states
      */
     public void deriveAllTrees() {
+        progress.start("deriving", trees.size());
         for (int i = 0; i < trees.size(); i++) {
             ParseSession.checkCancelled();
+            progress.done = i;
             Node node = trees.get(i);
             if (Objects.equals(node.label, "UNCOMPILABLE")) {
                 if (getNextCompilable(i) == -1) {

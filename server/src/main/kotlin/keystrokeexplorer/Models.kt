@@ -72,6 +72,16 @@ data class StateSummary(
     val height: Int?,
 )
 
+/** How far a running build has got. */
+@Serializable
+data class BuildProgressInfo(
+    /** `queued`, `parsing`, `deriving` (bridging trees) or `storing`. */
+    val stage: String,
+    /** States finished in this stage, out of [total]; both are 0 for `queued` and `storing`. */
+    val done: Int,
+    val total: Int,
+)
+
 /** How to prepare a tree for display; mirrors the client's tree settings. */
 @Serializable
 data class DisplayOptions(

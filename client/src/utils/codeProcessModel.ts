@@ -35,10 +35,9 @@ export function buildCodeProcess(rows: EditRow[]): { changes: Change[]; lastEven
         const insertText = text(row.InsertText);
         const j = Math.min(Number(row.SourceLocation), arr.length);
 
-        if (deleteText.length > 0) {
-            for (let k = 0; k < deleteText.length; ++k) arr[j + k].end = i;
-            arr.splice(j, deleteText.length);
-        }
+        // Claude: logs sometimes delete past the end of the file; like the replay, delete only what exists.
+        const deleted = arr.splice(j, deleteText.length);
+        for (const c of deleted) c.end = i;
         if (insertText.length == 0) return;
 
         const block = insertText.split("").map(s => newChange(s, i)); // UTF-16 units, as Monaco offsets count

@@ -62,7 +62,8 @@ object Server : ServerBuilder() {
         summary = "Build trees",
         description = "Reconstructs a parse tree for every code state in one task's keystroke log (states that do " +
             "not parse get a tree derived from their neighbours where possible) and keeps them on the server. " +
-            "Returns per-state statistics and a session id for fetching individual trees.",
+            "Returns per-state statistics and a session id for fetching individual trees. With the query " +
+            "parameter `progress`, a client-chosen id, `GET /trees/progress/{id}` reports how far the build has got.",
         auth = noAuth,
         // Long logs take a while; the default 30 s would cut real requests off.
         timeout = 4.minutes,
@@ -73,7 +74,17 @@ object Server : ServerBuilder() {
             LSError(http = 503, detail = TreeErrors.BUILD_CANCELLED, message = "A concurrent build of the same log was cancelled; retry."),
         ),
         implementation = { input: BuildTreesRequest ->
-            trees().open(input).summary
+            trees().open(input, request.queryParameters["progress"]).summary
+        }
+    )
+
+    val buildProgress = path.path("trees").path("progress").arg<String>("progressId").get bind ApiHttpHandler(
+        summary = "Get build progress",
+        description = "How far the build started by `POST /trees?progress={progressId}` has got. Null when that " +
+            "request has finished or hasn't reached the server yet.",
+        auth = noAuth,
+        implementation = { _: Unit ->
+            trees().progress(route.arg1)
         }
     )
 
