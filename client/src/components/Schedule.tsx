@@ -79,7 +79,7 @@ export default function Schedule({ sessions, rows, playback, setPlayback }: {
 
     return (
         <div className="h-full overflow-y-auto p-4 text-sm text-slate-700">
-            <div className="mb-4 grid grid-cols-3 gap-3">
+            <div className="mb-5 flex flex-wrap gap-x-10 gap-y-3 border-b border-slate-200 pb-4">
                 <Stat label="Time worked" value={duration(worked)} />
                 <Stat label="Sessions" value={String(sessions.length)} />
                 <Stat label="Days worked" value={`${days.size} of ${spanDays}`} />
@@ -119,15 +119,15 @@ export default function Schedule({ sessions, rows, playback, setPlayback }: {
                                     className="group absolute inset-y-0 flex items-center"
                                     style={{ left: `${x(from)}%`, width: `max(4px, ${(to - from) / span * 100}%)` }}
                                     onMouseEnter={() => setHovered(session)} onMouseLeave={() => setHovered(null)}>
-                                    <span className={`h-3 w-full rounded-xs ${session == current ? "bg-blue-700" : "bg-blue-500/70 group-hover:bg-blue-600"}`} />
+                                    <span className={`h-3 w-full rounded-xs ${session == current ? "bg-accent-700" : "bg-accent-300 group-hover:bg-accent-400"}`} />
                                 </div>)}
                             {Number.isFinite(now) && startOfDay(now) == dayStart &&
-                                <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-slate-900" style={{ left: `${x(now - dayStart)}%` }} title="Current event" />}
+                                <div className="pointer-events-none absolute inset-y-0 z-10 w-[3px] -translate-x-1/2 bg-playhead outline outline-accent-900/70" style={{ left: `${x(now - dayStart)}%` }} title="Current event" />}
                         </div>
                     </div>)}
             </div>
 
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Sessions</h3>
+            <h3 className="mb-2 text-xs font-semibold text-slate-500">Sessions</h3>
             <p className="mb-2 text-xs text-slate-400">A pause of more than {SESSION_GAP / 60000} minutes starts a new session. n / p jump between them.</p>
             <table className="w-full text-left text-xs">
                 <thead className="text-slate-500">
@@ -143,7 +143,7 @@ export default function Schedule({ sessions, rows, playback, setPlayback }: {
                     {sessions.map((s, i) =>
                         <tr key={s.first} onClick={() => setPlayback(s.first)}
                             onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)}
-                            className={`cursor-pointer border-b border-slate-100 ${i == current ? "bg-blue-50 font-medium text-blue-900" : "hover:bg-slate-50"}`}>
+                            className={`cursor-pointer border-b border-slate-100 ${i == current ? "bg-playhead-soft font-medium text-slate-900" : "hover:bg-slate-50"}`}>
                             <td className="py-1 pr-3 text-slate-400">{i + 1}</td>
                             <td className="py-1 pr-3">{day(s.startTime)}</td>
                             <td className="py-1 pr-3">{clock(s.startTime)} – {clock(s.endTime)}</td>
@@ -158,9 +158,9 @@ export default function Schedule({ sessions, rows, playback, setPlayback }: {
 
 function Stat({ label, value }: { label: string; value: string }) {
     return (
-        <div className="rounded-lg border border-slate-200 px-3 py-2">
+        <div>
             <div className="text-xs text-slate-500">{label}</div>
-            <div className="text-lg font-semibold tabular-nums text-slate-900">{value}</div>
+            <div className="font-mono text-2xl text-accent-800">{value}</div>
         </div>
     );
 }

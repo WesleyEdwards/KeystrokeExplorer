@@ -119,7 +119,7 @@ The Code Process tab draws the whole session at once:
   was typed and where it was deleted.
 - **The left edge** shows whether the code compiled at each event (green or red), when the log has
   `X-Compilable`.
-- **The orange line** is the current event. Click anywhere on the chart to jump to that event, or drag up and
+- **The amber line** is the current event. Click anywhere on the chart to jump to that event, or drag up and
   down to run through the edits, with the code following along.
 
 Reading it:
@@ -142,7 +142,7 @@ than 10 minutes starts a new one). With **Follow edits** on it covers the whole 
   from the first session to the last had any work.
 - **The chart** has a row per day worked and runs across the hours of the day that any work falls in. Each bar
   is a session (one running past midnight continues on the next day's row). The darker bar is the session of
-  the current event, and a black line marks the current event's time.
+  the current event, and an amber line marks the current event's time.
 - **The session list** gives each session's day, start and end time, length and number of edits.
 
 Click the chart to jump to the edit at that time, or drag across it to run through the edits, with the code

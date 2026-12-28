@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
+import logo from "../assets/logo.svg";
 import { useTaskSelection } from "../hooks/useTaskSelection";
 import { SQLITE_ASSIGNMENT } from "../utils/progsnap2";
 import { IconButton } from "./PlaybackBar";
@@ -18,10 +19,10 @@ export default function TopBar({ data, children }: { data: TaskSelection; childr
     const showAssignment = !(data.assignmentList.length == 1 && data.assignmentList[0] == SQLITE_ASSIGNMENT);
     const logs = data.fileNames.length == 1 ? data.fileNames[0] : `${data.fileNames.length} logs`;
     return (
-        <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-200 bg-white px-5 py-2.5">
-            <div className="flex items-center gap-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-600 font-mono text-xs font-bold text-white">KE</div>
-                <h1 className="text-base font-semibold tracking-tight text-slate-900">Keystroke Explorer</h1>
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-accent-900 px-4 py-2 text-white scheme-dark">
+            <div className="flex items-center gap-2.5">
+                <img src={logo} alt="" className="h-7 w-7" />
+                <h1 className="text-base font-semibold">Keystroke Explorer</h1>
             </div>
 
             {loaded &&
@@ -33,7 +34,7 @@ export default function TopBar({ data, children }: { data: TaskSelection; childr
                                 onClick={() => data.setSubject(data.subjectList[subjectIndex - 1])}><NavigateBeforeIcon fontSize="small" /></IconButton>
                             <IconButton title="Next subject" disabled={subjectIndex >= data.subjectList.length - 1}
                                 onClick={() => data.setSubject(data.subjectList[subjectIndex + 1])}><NavigateNextIcon fontSize="small" /></IconButton>
-                            <span className="text-xs tabular-nums text-slate-500">{subjectIndex + 1} of {data.subjectList.length}</span>
+                            <span className="text-xs tabular-nums text-accent-200">{subjectIndex + 1} of {data.subjectList.length}</span>
                         </>}
                     </div>
                     {showAssignment &&
@@ -42,10 +43,10 @@ export default function TopBar({ data, children }: { data: TaskSelection; childr
 
             <div className="ml-auto flex items-center gap-3">
                 {data.fileNames.length > 0 &&
-                    <span className="max-w-[16rem] truncate text-xs text-slate-500" title={data.fileNames.join("\n")}>
+                    <span className="max-w-[16rem] truncate text-xs text-accent-200" title={data.fileNames.join("\n")}>
                         Showing {logs}
                     </span>}
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-accent-600 px-3 py-1 text-sm font-medium transition hover:border-accent-400 hover:bg-accent-800 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-300">
                     <UploadFileIcon sx={{ fontSize: 18 }} />
                     {loaded ? "Open logs…" : "Open logs"}
                     <input type="file" multiple accept={ACCEPTED_FILES} className="sr-only"
@@ -67,12 +68,12 @@ function Picker({ label, options, chosen, onChange }: {
     const id = `${label.toLowerCase()}-select`;
     return (
         <div className="flex items-center gap-1.5">
-            <label htmlFor={options.length < 2 ? undefined : id} className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</label>
+            <label htmlFor={options.length < 2 ? undefined : id} className="text-xs text-accent-200">{label}</label>
             {options.length < 2
-                ? <span className="max-w-[12rem] truncate text-sm text-slate-800" title={chosen}>{chosen}</span>
+                ? <span className="max-w-[12rem] truncate text-sm font-medium" title={chosen}>{chosen}</span>
                 : <select
                     id={id}
-                    className="max-w-[12rem] rounded-md border border-slate-300 bg-white py-1 pl-2 pr-7 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+                    className="max-w-[12rem] rounded-md border border-accent-600 bg-accent-800 py-1 pl-2 pr-7 text-sm font-medium focus:border-accent-300 focus:outline-hidden focus:ring-1 focus:ring-accent-300"
                     // Claude: a focused dropdown takes every key, so give the hotkeys back once a choice is made.
                     onChange={e => { onChange(e.target.value); e.target.blur(); }}
                     value={chosen}

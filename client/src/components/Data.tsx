@@ -47,7 +47,7 @@ export default function Data() {
 
             {!started
                 ? <EmptyState onFiles={data.loadFiles} error={data.loadError} />
-                : <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto p-4 lg:grid-cols-[minmax(24rem,var(--code-width))_1rem_minmax(20rem,1fr)] lg:gap-0 lg:overflow-hidden"
+                : <main className="grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-auto bg-slate-200 lg:grid-cols-[minmax(24rem,var(--code-width))_0.5rem_minmax(20rem,1fr)] lg:gap-0 lg:overflow-hidden"
                     style={{ "--code-width": `${codeWidth}%` } as React.CSSProperties}>
                     <CodePanel
                         files={data.fileList}
@@ -63,12 +63,12 @@ export default function Data() {
                         timelinePlayback={data.playback}
                         controls={controls}
                     />
-                    <div className="group hidden cursor-col-resize touch-none justify-center lg:flex"
+                    <div className="group hidden cursor-col-resize touch-none items-center justify-center transition hover:bg-accent-200 active:bg-accent-300 lg:flex"
                         title="Drag to resize; double-click to reset"
                         onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
                         onPointerMove={dragDivider}
                         onDoubleClick={() => setCodeWidth(DEFAULT_CODE_WIDTH)}>
-                        <div className="w-1 rounded-full group-hover:bg-blue-300 group-active:bg-blue-500" />
+                        <div className="h-8 w-0.5 rounded-full bg-slate-400 group-hover:bg-accent-600" />
                     </div>
                     <RightOuterLayer
                         timeline={data.timeline}

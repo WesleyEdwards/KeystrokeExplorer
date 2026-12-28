@@ -4,8 +4,7 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    border-radius: 4px;
-    background: rgb(248, 250, 252);
+    background: var(--color-slate-50);
 }
 
 #chart canvas {
@@ -20,5 +19,7 @@
     left: 0;
     width: 100%;
     height: 2.5px;
+    /* A dark edge keeps the amber visible over both the bars and the background. */
+    box-shadow: 0 0 0 0.75px var(--color-accent-900);
     pointer-events: none;
 }

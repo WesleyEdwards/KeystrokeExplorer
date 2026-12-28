@@ -5,8 +5,14 @@ import { insertedBy } from '../utils/progsnap2';
 
 import "../css/code.css"
 
+const FONT_FAMILY = "'IBM Plex Mono', monospace";
+
 // Monaco from the app's own bundle (utils/monaco.ts), in its own chunk.
-const MonacoEditor = lazy(() => import("../utils/monaco").then(() => import("@monaco-editor/react")));
+// Claude: Monaco measures its font once, on mounting, so the font has to be there first or clicks land on the wrong character.
+const MonacoEditor = lazy(async () => {
+    await Promise.all([import("../utils/monaco"), document.fonts.load(`13px ${FONT_FAMILY}`)]);
+    return import("@monaco-editor/react");
+});
 
 const OPTIONS: editor.IStandaloneEditorConstructionOptions = {
     automaticLayout: true,
@@ -14,6 +20,7 @@ const OPTIONS: editor.IStandaloneEditorConstructionOptions = {
     domReadOnly: true,
     minimap: { enabled: false },
     colorDecorators: true,
+    fontFamily: FONT_FAMILY,
     fontSize: 13,
     lineHeight: 20,
     padding: { top: 8, bottom: 8 },

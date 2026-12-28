@@ -135,7 +135,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
     const groups = [...folders].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
 
     return (
-        <section className="flex min-h-[24rem] flex-1 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+        <section className="flex min-h-[24rem] flex-1 min-w-0 flex-col overflow-hidden bg-white">
             <div className="flex h-11 items-center gap-3 border-b border-slate-200 px-4">
                 {files.length < 2 && <span className="shrink-0 font-mono text-sm font-medium text-slate-800">{file}</span>}
                 <div className="flex min-w-0 items-center">
@@ -144,7 +144,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                 {files.length > 1 &&
                     <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-slate-600"
                         title="Replay every file's edits in the order they happened, switching files as it goes">
-                        <input type="checkbox" className="h-3.5 w-3.5 accent-blue-600" checked={followEdits} onChange={onToggleFollowEdits} />
+                        <input type="checkbox" className="h-3.5 w-3.5 accent-accent-600" checked={followEdits} onChange={onToggleFollowEdits} />
                         Follow edits
                     </label>}
             </div>
@@ -159,7 +159,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                                     return (
                                         <button key={f} type="button" aria-current={f == file} onClick={() => onSelectFile(f)} title={f}
                                             className={`flex w-full items-center gap-1.5 py-0.5 pr-2 text-left font-mono text-xs ${folder ? "pl-5" : "pl-3"} ${f == file
-                                                ? "bg-blue-100 font-medium text-blue-900"
+                                                ? "bg-accent-100 font-medium text-accent-900"
                                                 : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"} ${acrossFiles && soFar == 0 ? "opacity-40" : ""}`}>
                                             {acrossFiles && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colors[f] }} />}
                                             <span className="min-w-0 flex-1 truncate">{f.split("/").pop()}</span>
@@ -172,7 +172,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                             </div>)}
                     </nav>}
                 {files.length > 1 &&
-                    <div className="w-1 shrink-0 cursor-col-resize touch-none border-r border-slate-200 bg-slate-50 hover:bg-blue-300 active:bg-blue-500"
+                    <div className="w-1 shrink-0 cursor-col-resize touch-none border-r border-slate-200 bg-slate-50 hover:bg-accent-300 active:bg-accent-500"
                         title="Drag to resize; double-click to reset"
                         onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
                         onPointerMove={dragListEdge}

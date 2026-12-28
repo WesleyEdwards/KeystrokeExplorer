@@ -74,7 +74,7 @@ export default function Table({ rows: selection, playback, setPlayback, playing 
                         <tr style={{ height: HEADER_HEIGHT }}>
                             <th className="sticky top-0 z-10 w-12 border-b border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-500">#</th>
                             {columns.map(c =>
-                                <th key={c} className="sticky top-0 z-10 truncate border-b border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-500" title={c}>{c}</th>)}
+                                <th key={c} className={`sticky top-0 z-10 truncate border-b border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-500 ${c == "ClientTimestamp" ? "w-44" : ""}`} title={c}>{c}</th>)}
                         </tr>
                     </thead>
                     <tbody>
@@ -84,8 +84,8 @@ export default function Table({ rows: selection, playback, setPlayback, playing 
                             const current = i == playback;
                             return (
                                 <tr key={i} onClick={() => setPlayback(i)} style={{ height: ROW_HEIGHT }}
-                                    className={`cursor-pointer border-b border-slate-100 ${current ? "bg-blue-50 shadow-[inset_3px_0_0_rgb(37,99,235)]" : "hover:bg-slate-50"}`}>
-                                    <td className={`px-3 tabular-nums ${current ? "font-semibold text-blue-700" : "text-slate-400"}`}>{i}</td>
+                                    className={`cursor-pointer border-b border-slate-100 ${current ? "bg-playhead-soft shadow-[inset_3px_0_0_var(--color-playhead)]" : "hover:bg-slate-50"}`}>
+                                    <td className={`px-3 tabular-nums ${current ? "font-semibold text-playhead-ink" : "text-slate-400"}`}>{i}</td>
                                     {columns.map(c => <Cell key={c} column={c} value={row[c]} />)}
                                 </tr>
                             );
@@ -96,7 +96,7 @@ export default function Table({ rows: selection, playback, setPlayback, playing 
             </div>
             {lostCurrent &&
                 <button type="button" onClick={() => centre(playback)}
-                    className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 shadow-md transition hover:bg-blue-50">
+                    className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-accent-700 shadow-md transition hover:bg-accent-50">
                     {playback * ROW_HEIGHT < scrollTop ? "↑" : "↓"} Jump to current event ({playback})
                 </button>}
         </div>

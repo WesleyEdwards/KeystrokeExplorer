@@ -1,18 +1,52 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Petrol: the app's own color, for controls and selection. */
+  --color-accent-50: #e9f5f9;
+  --color-accent-100: #d0e9f1;
+  --color-accent-200: #a5d2e0;
+  --color-accent-300: #6bb3ca;
+  --color-accent-400: #2f97b7;
+  --color-accent-500: #0080a6;
+  --color-accent-600: #086685;
+  --color-accent-700: #0b5069;
+  --color-accent-800: #0d3d50;
+  --color-accent-900: #0b2c3a;
+
+  /* Amber: only ever marks the current moment (and the play button that moves it). */
+  --color-playhead: #f5a31a;
+  --color-playhead-soft: #fff3d9;
+  --color-playhead-ink: #865000;
+
+  /* Tailwind's slate, tinted to sit with the petrol. */
+  --color-slate-50: #f6f9f9;
+  --color-slate-100: #eaf0f1;
+  --color-slate-200: #d8e1e3;
+  --color-slate-300: #bac7cb;
+  --color-slate-400: #788a91;
+  --color-slate-500: #56686f;
+  --color-slate-600: #405158;
+  --color-slate-700: #2d3c43;
+  --color-slate-800: #1c2a30;
+  --color-slate-900: #0f1c21;
+}
+
 /* Tailwind 4 leaves buttons with the default arrow cursor. */
 @layer base {
   button:not(:disabled) { cursor: pointer; }
 }
 
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
   font-weight: 400;
 
   color-scheme: light;
-  color: rgb(30, 41, 59);
-  background-color: rgb(241, 245, 249);
+  color: var(--color-slate-800);
+  background-color: var(--color-slate-100);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -26,7 +60,7 @@
   appearance: none;
   height: 4px;
   border-radius: 9999px;
-  background: linear-gradient(to right, rgb(37, 99, 235) var(--progress), rgb(203, 213, 225) var(--progress));
+  background: linear-gradient(to right, var(--color-accent-500) var(--progress), var(--color-slate-300) var(--progress));
   cursor: pointer;
 }
 /* A track coloured by --track (e.g. by file), with the part not yet played faded. */
@@ -40,8 +74,8 @@
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: white;
-  border: 2px solid rgb(37, 99, 235);
+  background: var(--color-playhead);
+  border: 2px solid var(--color-accent-900);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
   transition: transform 0.1s;
 }
@@ -50,7 +84,12 @@
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: white;
-  border: 2px solid rgb(37, 99, 235);
+  background: var(--color-playhead);
+  border: 2px solid var(--color-accent-900);
 }
-.scrubber:focus-visible { outline: 2px solid rgb(147, 197, 253); outline-offset: 4px; }
+.scrubber:focus-visible { outline: 2px solid var(--color-accent-300); outline-offset: 4px; }
+
+/* The start screen's playhead (DropZone.tsx) runs down the sketch once, then rests. */
+@keyframes playhead-run { from { top: 0; } }
+.playhead-run { top: 62%; animation: playhead-run 2.4s cubic-bezier(0.3, 0, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .playhead-run { animation: none; } }

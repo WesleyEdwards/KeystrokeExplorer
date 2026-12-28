@@ -55,14 +55,14 @@ export default function RightOuterLayer({ timeline, playback, setPlayback, fileR
     const [infoOpen, setInfoOpen] = useState(false);
 
     return (
-        <section className="flex min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-            <div className="flex h-11 items-center gap-2 border-b border-slate-200 px-2">
-                <div role="tablist" className="flex gap-1 rounded-lg bg-slate-100 p-0.5">
+        <section className="flex min-h-[28rem] min-w-0 flex-col overflow-hidden bg-white">
+            <div className="flex h-11 items-center gap-2 border-b border-slate-200 pl-4 pr-2">
+                <div role="tablist" className="flex h-full gap-5">
                     {TABS.map(({ id, label }) =>
                         <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                            className={`rounded-md px-3 py-1 text-sm font-medium transition ${tab === id
-                                ? "bg-white text-slate-900 shadow-xs"
-                                : "text-slate-500 hover:text-slate-800"}`}>
+                            className={`-mb-px border-b-2 pt-0.5 text-sm font-medium transition ${tab === id
+                                ? "border-accent-600 text-accent-800"
+                                : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"}`}>
                             {label}
                         </button>)}
                 </div>
@@ -95,8 +95,8 @@ export default function RightOuterLayer({ timeline, playback, setPlayback, fileR
                                 {HOTKEYS.map(([keys, action]) =>
                                     <tr key={action} className="border-b border-slate-100 last:border-0">
                                         <td className="py-2 pr-3 text-slate-700">{action}</td>
-                                        <td className="py-2 text-right">
-                                            {keys.map(key => <kbd key={key} className="ml-1 inline-block min-w-[1.5rem] rounded-sm border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-center font-mono text-xs text-slate-700 shadow-[0_1px_0_rgb(203,213,225)]">{key}</kbd>)}
+                                        <td className="whitespace-nowrap py-2 text-right">
+                                            {keys.map(key => <kbd key={key} className="ml-1 inline-block min-w-[1.5rem] rounded-sm border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-center font-mono text-xs text-slate-700 shadow-[0_1px_0_var(--color-slate-300)]">{key}</kbd>)}
                                         </td>
                                     </tr>)}
                             </tbody>

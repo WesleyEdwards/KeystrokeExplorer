@@ -5,9 +5,10 @@ import { buildCodeProcess } from "../utils/codeProcessModel";
 
 import "../css/codeProcess.css"
 
-const BAR = "steelblue";
-const MARK = "red";
-const PLAYBAR = "#EDBB99";
+const BAR = "#0080a6";
+const MARK = "#d1344b";
+const COMPILES = "#4fb87f";
+const PLAYBAR = "var(--color-playhead)";
 
 type ChartData = ReturnType<typeof buildCodeProcess> & { compilable: (boolean | null)[] | null };
 
@@ -46,7 +47,7 @@ function draw(canvas: HTMLCanvasElement, data: ChartData, width: number, height:
     if (data.compilable) {
         data.compilable.forEach((ok, i) => {
             if (ok == null) return;
-            ctx.fillStyle = ok ? "lightgreen" : "red";
+            ctx.fillStyle = ok ? COMPILES : MARK;
             ctx.fillRect(0, i * f - 2.25, 2.25, 4);
         });
     }
@@ -103,7 +104,7 @@ export default function CodeProcess({ rows, playback, setPlayback }: {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
                 <Legend swatch={<span className="h-3 w-3 rounded-xs" style={{ background: BAR }} />}>a character, from typed to deleted</Legend>
                 <Legend swatch={<span className="h-0.5 w-3" style={{ background: MARK }} />}>typed / deleted</Legend>
-                {data?.compilable && <Legend swatch={<span className="flex h-3 w-1"><span className="flex-1 bg-green-300" /><span className="flex-1 bg-red-500" /></span>}>compiles (left edge)</Legend>}
+                {data?.compilable && <Legend swatch={<span className="flex h-3 w-1"><span className="flex-1" style={{ background: COMPILES }} /><span className="flex-1" style={{ background: MARK }} /></span>}>compiles (left edge)</Legend>}
                 <Legend swatch={<span className="h-0.5 w-3" style={{ background: PLAYBAR }} />}>current event</Legend>
                 <span className="ml-auto">click or drag to move through time</span>
             </div>

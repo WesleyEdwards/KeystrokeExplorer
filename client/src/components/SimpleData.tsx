@@ -21,7 +21,7 @@ export default function SimpleData() {
 
             {!started
                 ? <EmptyState onFiles={data.loadFiles} error={data.loadError} />
-                : <main className="flex min-h-0 flex-1 flex-col p-4">
+                : <main className="flex min-h-0 flex-1 flex-col">
                     <CodePanel
                         files={data.fileList}
                         file={data.file}
