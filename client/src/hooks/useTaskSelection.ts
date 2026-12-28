@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { indexTasks, isSetupRow, isSqliteFile, loadEditsFiles, LogRow, mergeFiles, reconstructStates, Step, TaskIndex } from "../utils/progsnap2";
 
 /** The object's keys in natural order ("s2" before "s10"), as the pickers and tabs list them. */
@@ -80,10 +80,7 @@ export function useTaskSelection() {
         setFollowEdits(!followEdits);
     };
 
-    // Stable between steps within a file, so memoized panels don't re-render on hover.
-    const setFilePlayback = useCallback(
-        (state: number) => setPlayback(followEdits ? project.at[file]?.[state] ?? 0 : state),
-        [followEdits, project, file]);
+    const setFilePlayback = (state: number) => setPlayback(followEdits ? project.at[file]?.[state] ?? 0 : state);
 
     // Claude: debounced, as browsers throttle replaceState (Safari throws past 100 calls in 30 s).
     useEffect(() => {

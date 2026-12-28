@@ -1,20 +1,12 @@
-import { useRef } from "react";
-import type { editor } from "monaco-editor";
-
 import TopBar from "./TopBar";
 import CodePanel from "./CodePanel";
 import Spinner from "./Spinner";
 import { DropTarget, EmptyState } from "./DropZone";
 import { useTaskSelection } from "../hooks/useTaskSelection";
 import { usePlayback } from "../hooks/usePlayback";
-import { CodeHighlight } from "../utils/types";
 
-const NO_HIGHLIGHTS: CodeHighlight[] = [];
-
-/** Code replay only (no server): the /simple route. */
+/** Code replay only: the /simple route. */
 export default function SimpleData() {
-    const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
-
     const data = useTaskSelection();
     const controls = usePlayback({
         playback: data.playback, setPlayback: data.setPlayback, count: data.timeline.length, selection: data.timeline,
@@ -42,8 +34,6 @@ export default function SimpleData() {
                         playback={data.filePlayback}
                         setPlayback={data.setFilePlayback}
                         timelinePlayback={data.playback}
-                        hoverHighlights={NO_HIGHLIGHTS}
-                        editorRef={editorRef}
                         controls={controls}
                     />
                 </main>}

@@ -1,0 +1,33 @@
+# Serves the web app that deploy.sh uploads.
+#
+# Install (once, on the server):
+#   Set server_name below to the site's hostname.
+#   sudo mkdir -p /srv/keystroke-explorer && sudo chown <deploying user> /srv/keystroke-explorer
+#   sudo cp keystroke-explorer.nginx /etc/nginx/sites-available/keystroke-explorer
+#   sudo ln -s /etc/nginx/sites-available/keystroke-explorer /etc/nginx/sites-enabled/
+#   sudo nginx -t && sudo systemctl reload nginx
+# For HTTPS: sudo certbot --nginx
+#
+# The tree server is not proxied: the web app doesn't call it, and it has no login.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name keystrokes.example.com;
+
+    root /srv/keystroke-explorer/client;
+
+    gzip on;
+    gzip_types text/css application/javascript text/javascript application/wasm;
+
+    # Client-side routes such as /simple
+    location / {
+        try_files $uri /index.html;
+    }
+
+    # Vite puts a content hash in these file names
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+}

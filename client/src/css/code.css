@@ -16,9 +16,3 @@
     border-right: 2px solid rgb(239, 68, 68);
     padding-right: 0.5rem;
 }
-
-/* Code under the hovered tree node. */
-.highlightHovered {
-    background-color: rgba(168, 85, 247, 0.28);
-    border-radius: 2px;
-}

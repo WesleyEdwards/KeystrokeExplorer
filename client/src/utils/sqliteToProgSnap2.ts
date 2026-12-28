@@ -1,4 +1,5 @@
 import initSqlJs from "sql.js";
+import wasmUrl from "sql.js/dist/sql-wasm-browser.wasm?url";
 import { LogRow } from "./progsnap2";
 
 /**
@@ -6,8 +7,7 @@ import { LogRow } from "./progsnap2";
  * its initial content, then every edit ordered by timestamp. The conversion follows `convert_sqlite.py`.
  */
 export async function convertSqliteToRows(file: File, assignmentId: string, subjectId: string): Promise<LogRow[]> {
-    // sql.js loads its WASM from public/.
-    const SQL = await initSqlJs({ locateFile: () => "/sql-wasm.wasm" });
+    const SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const db = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
     const query = (sql: string) => db.exec(sql)[0]?.values ?? [];
 

@@ -1,0 +1,28 @@
+# Runs the tree server that deploy.sh uploads. Needs Java 17+ on the server.
+#
+# Install (once, on the server):
+#   sudo cp keystroke-explorer.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable keystroke-explorer
+# deploy.sh starts it. Logs: journalctl -u keystroke-explorer
+
+[Unit]
+Description=Keystroke Explorer tree server
+After=network.target
+
+[Service]
+# Keep in step with PORT in deploy.sh
+Environment=PORT=8087
+# An optional settings.json goes here, outside server/, which each deploy replaces
+WorkingDirectory=/srv/keystroke-explorer
+ExecStart=/srv/keystroke-explorer/server/bin/server
+DynamicUser=yes
+# The server has no login, so only this machine may connect
+IPAddressDeny=any
+IPAddressAllow=localhost
+Restart=on-failure
+# The JVM exits with 143 when systemd stops it
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertedBy, LogRow, mergeFiles, SESSION_GAP, workSessions } from "./progsnap2";
+import { insertedBy, LogRow, mergeFiles, reconstructStates, SESSION_GAP, workSessions } from "./progsnap2";
 import { Edit } from "./types";
 
 /** An edit row of [file] at [time]; [name] only labels it in assertions. */
@@ -116,5 +116,16 @@ describe("insertedBy", () => {
         expect(insertedBy(edits, 1)).toEqual([0, 1, 1, 0]); // aXYb
         expect(insertedBy(edits, 2)).toEqual([0, 1, 0]); // aXb
         expect(insertedBy(edits, 3)).toEqual([3, 1, 0]); // cXb
+    });
+
+    it("agrees with the replay that an empty SourceLocation is the start of the file", () => {
+        for (const empty of [null, undefined]) {
+            const { codeStates, edits } = reconstructStates([
+                { SourceLocation: 0, InsertText: "abc" },
+                { SourceLocation: empty, InsertText: "X" },
+            ]);
+            expect(codeStates[1]).toBe("Xabc");
+            expect(insertedBy(edits, 1)).toEqual([1, 0, 0, 0]);
+        }
     });
 });

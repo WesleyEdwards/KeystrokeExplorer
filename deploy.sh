@@ -10,6 +10,8 @@
 #   $DEPLOY_PATH/server/bin/server   the API (needs Java 17+), run by deploy/keystroke-explorer.service
 #   $DEPLOY_PATH/client/             the static web app, served by nginx (deploy/keystroke-explorer.nginx)
 #
+# The web app no longer calls the API; it is deployed for when the tree view comes back.
+#
 # The deploying user needs to be able to restart the service without a password, e.g. in sudoers:
 #   <user> ALL=(root) NOPASSWD: /bin/systemctl restart keystroke-explorer.service
 
@@ -18,7 +20,7 @@ set -euo pipefail
 DEPLOY_HOST="${DEPLOY_HOST:-edwardsDell}"
 DEPLOY_PATH="${DEPLOY_PATH:-/srv/keystroke-explorer}"
 SERVICE="${SERVICE:-keystroke-explorer.service}"
-# Claude: Must match PORT in the service file and proxy_pass in the nginx site
+# Claude: Must match PORT in the service file
 PORT="${PORT:-8087}"
 
 cd "$(dirname "$0")"
@@ -40,7 +42,6 @@ fi
 
 step "Building"
 (cd server && ./gradlew installDist)
-# Claude: Uses client/.env.production: an empty VITE_BACKEND_URL calls the API on the page's own origin
 (cd client && npm run build)
 
 step "Uploading to $DEPLOY_HOST:$DEPLOY_PATH"

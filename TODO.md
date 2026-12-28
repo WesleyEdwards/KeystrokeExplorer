@@ -1,9 +1,79 @@
 # TODO
 
-Follow-ups from the server cleanup, roughly in priority order. Run `./gradlew test` (in `server/`) before
-and after anything that touches tree building: the golden tests catch any change to the trees produced.
+Known issues and planned work, roughly in priority order within each section.
 
-## Research method
+## Client performance
+
+- [x] **Monaco replaced the whole document twice per step, and again on every hover.** `Code.tsx` is now
+  uncontrolled, with one `setValue` per state.
+- [x] **The code process chart build was quadratic.** `df.count()` in the loop condition, plus a full copy of
+  the live file for every character typed. The model is now `utils/codeProcessModel.ts` (one splice per edit,
+  output identical to the old code on 3,000 random logs, ~30x faster on 20k edits), drawn to a `<canvas>`
+  instead of thousands of SVG rects rasterized through `save-svg-as-png` (removed). The playbar is a separate
+  element moved with a CSS transform, so playback never redraws the chart.
+- [x] **Switching tabs threw work away.** Every tab now stays mounted and is hidden when inactive, so
+  switching back keeps the chart.
+- [ ] **Every code state is stored as a full string.** `reconstructStates` (`utils/progsnap2.ts`) keeps one copy
+  of the file per event: memory is events x file size (50k events of a 5 KB file is ~250 MB). Store a
+  checkpoint every ~100 events and replay forward from the nearest one.
+- [ ] **Loading blocks the main thread.** `file.text()` + synchronous Papa `parse` + task indexing all run
+  on the UI thread, freezing the spinner. Use Papa's `worker: true` or do the load and index in a Web Worker.
+  The 3.4 MB compilers-class SQLite log (`datasets/compilers_class_assignments`) froze the page long enough for
+  a 30 s screenshot to time out; SQLite conversion (sql.js) needs the worker too, not just CSV parsing.
+- [ ] **Bundle size.** The main chunk is ~400 KB minified (~135 KB gzipped); Monaco is a separate lazy chunk. Left:
+  `sql.js` imported statically even for CSV users (dynamic `import()`, ~14 KB gz); MUI + emotion for a Drawer, a
+  Popover and a dozen icons (~39 KB gz); react-router for two routes (~14 KB gz).
+
+## Explorer UX
+
+Ideas from reviewing the multi-file ("Follow edits") work, roughly in priority order.
+
+- [x] **Show where each file was worked on in the playback scrubber.** With Follow edits on, the track is
+  coloured by file (300 slices, each the file edited most in it), the file list shows each file's colour, and
+  hovering the track names the event's file. Up to 8 files get a colour each; with more, the 7 most edited
+  do and the rest share grey.
+- [x] **Show activity in the file list.** With Follow edits on, files with no edits yet at the current event
+  are greyed out and each shows its edits so far (hover for the total; setup events don't count). Not shown
+  with Follow edits off, where the timeline is one file.
+- [x] **Skip the file-setup events at the start.** Setup rows (`X-FileInit`, or SQLite's `File.Edit` with
+  `X-Metadata` `FileInit`) stay on the timeline, so never-edited files can still be opened, but playback starts
+  at the first real edit and the file list doesn't count them. `Home` still goes to event 0.
+- [x] **Show work sessions and real time.** The playback bar shows the event's date and time and its work
+  session (a pause over 10 minutes starts one); `n` / `p` jump between sessions. Possible follow-up: mark the
+  session starts on the scrubber.
+- [x] **Click code to see when it was typed.** Clicking a character (without selecting) jumps to the edit that
+  inserted it (`insertedBy` in `utils/progsnap2.ts`, replayed on each click).
+- [x] **Put the selection in the URL.** Subject, assignment, file, event and Follow edits are in the address;
+  loading a log opens that moment if the log has it (logs still aren't stored anywhere).
+- [x] **Show `CodeStateSection` as file names in the Table**, with the full path on hover.
+- [x] **The file list was narrow.** It starts at 14rem and its edge can be dragged (remembered per browser).
+
+## Code process chart correctness
+
+- [x] **Characters dropped from the chart.** Text typed before the first character ever typed, and characters
+  deleted from the end of the file once more was typed there, never appeared. The model in
+  `utils/codeProcessModel.ts` now keeps sentinels at both ends of its list, so every insert goes the same way:
+  directly before the next live character (after any deleted ones there), or at the very end. It matches a
+  brute-force reference on 3,000 random logs; the blackjack fixture never hit either bug, so its chart is unchanged.
+- [x] **Deletes past the end of the file crashed the chart.** Real logs have them (46 of the CSVs in `datasets/`);
+  the model now deletes only what exists, as the replay does, and matches the replay on all 1,082 files in
+  `datasets/split`.
+
+## Code cleanup
+
+- [x] **SQLite conversion.** `sqliteToProgSnap2.ts` builds only the edit rows the app keeps (it used to build
+  `UserActions` rows and unused columns, then discard them).
+
+## Tree server (parked)
+
+The web app doesn't use the server at the moment (see [docs/architecture.md](docs/architecture.md#server)), so none
+of this matters until the tree view comes back. Run `./gradlew test` (in `server/`) before and after anything that
+touches tree building: the golden tests catch any change to the trees produced.
+
+- [ ] **Deletes past the end of the file are rejected.** The replay tolerates them, but the server answers
+  `invalid-edit` for the whole task: 46 of the 6,232 tasks in `datasets/split`. Trim such deletes instead.
+
+### Research method
 
 - [ ] **States before the first compilable one never get a tree.** The derivation only works forward from
   a compilable state, so when the starter code itself doesn't parse (e.g. stub methods with only comments
@@ -14,7 +84,7 @@ and after anything that touches tree building: the golden tests catch any change
   reports `coverage`: states parsed / bridged / with no tree, shown at the bottom of the Tree tab. The blackjack
   sample: 121 parsed, 187 bridged, 1,032 no tree.
 
-## Performance
+### Performance
 
 Measured on the 1,340-edit blackjack fixture after JIT warm-up (a cold first build is roughly 1.5x slower).
 A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests unchanged:
@@ -52,75 +122,7 @@ A whole `POST /trees` build went from ~24 s to ~6 s, with the golden tests uncha
   `Reconstruction`, `TreeStore` and `TreeDisplay` all assume one tree per state. Do it after the golden tests
   cover display output (pruning, collapse lists) as well as the raw trees.
 
-## Client performance
-
-- [x] **Every playback step and hover re-rendered the whole app.** `RightOuterLayer` is now memoized (all its
-  props are stable apart from `playback`), so hovering a tree node only re-renders `Data`, `TopBar` and
-  `Code`; `TreeSizeChart` memoizes its paths and max (no more `Math.min(...sizes)`, which overflows the
-  stack on long logs). Still open: `TopBar` re-renders on hover because `useTaskSelection` returns a new
-  object each render (cheap today).
-- [x] **Monaco replaced the whole document twice per step, and again on every hover.** `Code.tsx` is now
-  uncontrolled: one `setValue` per state, and hovering only updates its own decoration collection.
-- [x] **The code process chart build was quadratic.** `df.count()` in the loop condition, plus a full copy of
-  the live file for every character typed. The model is now `utils/codeProcessModel.ts` (one splice per edit,
-  output identical to the old code on 3,000 random logs, ~30x faster on 20k edits), drawn to a `<canvas>`
-  instead of thousands of SVG rects rasterized through `save-svg-as-png` (removed). The playbar is a separate
-  element moved with a CSS transform, so playback never redraws the chart.
-- [x] **Switching tabs threw work away.** Every tab now stays mounted and is hidden when inactive; the Tree
-  doesn't fetch or draw while hidden, so switching back keeps its trees, selection and the chart.
-- [ ] **Every code state is stored as a full string.** `reconstructStates` (`utils/progsnap2.ts`) keeps one copy
-  of the file per event: memory is events x file size (50k events of a 5 KB file is ~250 MB). Store a
-  checkpoint every ~100 events and replay forward from the nearest one.
-- [ ] **Loading blocks the main thread.** `file.text()` + synchronous Papa `parse` + task indexing all run
-  on the UI thread, freezing the spinner. Use Papa's `worker: true` or do the load and index in a Web Worker.
-  The 3.4 MB compilers-class SQLite log (`datasets/compilers_class_assignments`) froze the page long enough for
-  a 30 s screenshot to time out; SQLite conversion (sql.js) needs the worker too, not just CSV parsing.
-- [ ] **Tree fetching and drawing.** Each step makes up to two requests (state tree + `trackNode`); superseded
-  ones are ignored but never aborted, so auto-play queues work on the server. Pass an `AbortSignal`, or skip
-  fetching during auto-play until it pauses. `drawTree` clears the SVG and rebuilds every node each state, so
-  the d3 join (keyed by index) never reuses elements; key by `data.id` and don't clear first. (The `Table.tsx`
-  row copy is fixed.)
-- [ ] **Bundle size.** The main chunk is ~460 KB minified (~160 KB gzipped) since Plotly and data-forge were
-  removed (from ~4.4 MB); Monaco is a separate lazy chunk. Left: `sql.js` imported statically even for CSV users
-  (dynamic `import()`, ~14 KB gz); MUI + emotion for a Drawer, a Popover and 12 icons (~39 KB gz);
-  react-router for two routes (~14 KB gz); tabs could be split with `React.lazy`.
-
-## Explorer UX
-
-Ideas from reviewing the multi-file ("Follow edits") work, roughly in priority order.
-
-- [x] **Show where each file was worked on in the playback scrubber.** With Follow edits on, the track is
-  coloured by file (300 slices, each the file edited most in it), the file list shows each file's colour, and
-  hovering the track names the event's file. Up to 8 files get a colour each; with more, the 7 most edited
-  do and the rest share grey.
-- [x] **Show activity in the file list.** With Follow edits on, files with no edits yet at the current event
-  are greyed out and each shows its edits so far (hover for the total; setup events don't count). Not shown
-  with Follow edits off, where the timeline is one file.
-- [x] **Skip the file-setup events at the start.** Setup rows (`X-FileInit`, or SQLite's `File.Edit` with
-  `X-Metadata` `FileInit`) stay on the timeline, so never-edited files can still be opened, but playback starts
-  at the first real edit and the file list doesn't count them. `Home` still goes to event 0.
-- [x] **Show work sessions and real time.** The playback bar shows the event's date and time and its work
-  session (a pause over 10 minutes starts one); `n` / `p` jump between sessions. Possible follow-up: mark the
-  session starts on the scrubber.
-- [x] **Click code to see when it was typed.** Clicking a character (without selecting) jumps to the edit that
-  inserted it (`insertedBy` in `utils/progsnap2.ts`, replayed on each click).
-- [x] **Put the selection in the URL.** Subject, assignment, file, event and Follow edits are in the address;
-  loading a log opens that moment if the log has it (logs still aren't stored anywhere).
-- [x] **Show `CodeStateSection` as file names in the Table**, with the full path on hover.
-- [x] **The file list was narrow.** It starts at 14rem and its edge can be dragged (remembered per browser).
-
-## Code process chart correctness
-
-- [x] **Characters dropped from the chart.** Text typed before the first character ever typed, and characters
-  deleted from the end of the file once more was typed there, never appeared. The model in
-  `utils/codeProcessModel.ts` now keeps sentinels at both ends of its list, so every insert goes the same way:
-  directly before the next live character (after any deleted ones there), or at the very end. It matches a
-  brute-force reference on 3,000 random logs; the blackjack fixture never hit either bug, so its chart is unchanged.
-- [x] **Deletes past the end of the file crashed the chart.** Real logs have them (46 of the CSVs in `datasets/`);
-  the model now deletes only what exists, as the replay does, and matches the replay on all 1,082 files in
-  `datasets/split`.
-
-## Robustness / security
+### Robustness / security
 
 - [ ] **Deeply nested code overflows the stack.** ~5,000 nested parentheses (or a 200,000-term `1+1+...`)
   make the recursive parser throw `StackOverflowError`: the request fails with an empty HTTP 500 after a
@@ -130,12 +132,8 @@ Ideas from reviewing the multi-file ("Follow edits") work, roughly in priority o
   CORS only restricts browsers. If it is ever exposed publicly, put it behind the host's rate limiting or a
   login.
 
-## Code cleanup
+### Code cleanup
 
 - [x] **Dead code in the Java core.** Commented-out code, unused fields and debug helpers (GraphViz output,
   `Trees` pruning, `Node.numInserts`/`numDeletes` and `setNumEdits`, which nothing read) are gone; the trees
   are unchanged (every node, link and flag on all four fixtures). Visibility is now private where possible.
-- [x] **SQLite conversion.** `sqliteToProgSnap2.ts` builds only the edit rows the app keeps (it used to build
-  `UserActions` rows and unused columns, then discard them).
-- [ ] **Typed TypeScript client.** Lightning Server can generate a TypeScript SDK from the endpoint
-  definitions; it would replace the hand-written `client/src/utils/treeApi.ts` types.

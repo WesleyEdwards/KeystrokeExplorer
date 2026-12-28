@@ -33,7 +33,7 @@ export function buildCodeProcess(rows: EditRow[]): { changes: Change[]; lastEven
     rows.forEach((row, i) => {
         const deleteText = text(row.DeleteText);
         const insertText = text(row.InsertText);
-        const j = Math.min(Number(row.SourceLocation), arr.length);
+        const j = Math.min(Number(row.SourceLocation ?? 0), arr.length);
 
         // Claude: logs sometimes delete past the end of the file; like the replay, delete only what exists.
         const deleted = arr.splice(j, deleteText.length);

@@ -24,8 +24,8 @@ A [ProgSnap2](https://cssplice.github.io/progsnap2/) main event table, with a he
 
 Each edit applies to the code produced by the previous one, so a task's rows must be in chronological order:
 the app doesn't sort them. Rows from one task can be interleaved with other tasks' rows. An edit that reaches
-past the end of the code (usually rows out of order, or two tasks sharing ids) makes the server reject the
-task with `invalid-edit`; the replay itself carries on.
+past the end of the code (usually rows out of order, or two tasks sharing ids) is cut short: only the
+text that exists is deleted.
 
 `InsertText` and `DeleteText` are always read as text, so an inserted `1` stays the string `"1"`. Other
 columns are typed automatically: numbers become numbers and ISO dates become dates.
@@ -45,21 +45,13 @@ EventID,SubjectID,AssignmentID,CodeStateSection,EventType,SourceLocation,InsertT
 
 ### X-Compilable
 
-`X-Compilable` tells the tree server which states to parse:
-
-- `1` / `true`, or the column missing: the server parses the state with its Python 3 grammar. If that fails,
-  the state is treated as not compiling.
-- `0` / `false`: the server skips parsing and treats the state as not compiling, so it gets a
-  [bridging tree](user-guide.md#tree) if possible.
-
-Precomputing the column is optional, but it saves the server from attempting to parse every broken
-intermediate state, and lets the [code process chart](user-guide.md#code-process) show where the code compiled.
+Optional. With it, the [table](user-guide.md#table) and the
+[code process chart](user-guide.md#code-process) show where the code compiled.
 
 [`format_keystrokes.ipynb`](../format_keystrokes.ipynb) computes it: it replays each task and records whether
 Python's own `compile()` accepts the code after every edit. To use it, set `fileName` and `outFileName` in its
 second cell and run all cells (it can take a while on a large file). It also fills empty `SourceLocation`s with
-0 and adds `FileID` and index columns, which the app ignores. Note that `compile()` runs under the notebook's
-Python version, while the server's grammar is its own Python 3 grammar, so the two can disagree at the edges.
+0 and adds `FileID` and index columns, which the app ignores. `compile()` runs under the notebook's Python version.
 
 ## SQLite edit logs
 
@@ -77,5 +69,4 @@ Edits are sorted by `clientTimestamp` (then `sourceLocation`), which is treated 
 such as `UserActions`, are not read.
 The conversion mirrors `convert_sqlite.py`, the script that exports these logs to ProgSnap2 CSV.
 
-SQLite files are read with [sql.js](https://sql.js.org/), whose WebAssembly binary is served from
-`client/public/sql-wasm.wasm`.
+SQLite files are read with [sql.js](https://sql.js.org/).

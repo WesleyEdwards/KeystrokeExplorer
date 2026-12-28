@@ -51,13 +51,11 @@ function isTypingTarget(e: KeyboardEvent) {
  * window, so they work without focusing anything first). Replay is paced by `settings` (remembered in this
  * browser), never faster than 60 steps a second; in real timing, no wait is longer than `MAX_REALTIME_DELAY`.
  */
-export function usePlayback({ playback, setPlayback, count, selection, derivedStates }: {
+export function usePlayback({ playback, setPlayback, count, selection }: {
     playback: number;
     setPlayback: (state: number) => void;
     count: number;
     selection: LogRow[] | undefined;
-    /** Enables jumping between bridging (derived) states with r / e. */
-    derivedStates?: boolean[];
 }) {
     const [play, setPlay] = useState(false);
     const [settings, setSettingsState] = useState(loadSettings);
@@ -108,14 +106,6 @@ export function usePlayback({ playback, setPlayback, count, selection, derivedSt
         setPlay(!play);
     };
 
-    const jumpToDerived = (direction: 1 | -1) => {
-        if (!derivedStates) return;
-        for (let i = playback + direction; i >= 0 && i <= last; i += direction) {
-            if (derivedStates[i]) return setPlayback(i);
-        }
-        setPlayback(direction > 0 ? last : 0);
-    };
-
     /** Goes to the start of the next session, or of the current one (the previous one if already there). */
     const jumpToSession = (direction: 1 | -1) => {
         const target = direction > 0
@@ -134,8 +124,6 @@ export function usePlayback({ playback, setPlayback, count, selection, derivedSt
             case "Home": seek(0); break;
             case "End": seek(last); break;
             case " ": togglePlay(); break;
-            case "r": if (!derivedStates) return; jumpToDerived(1); break;
-            case "e": if (!derivedStates) return; jumpToDerived(-1); break;
             case "n": if (sessions.length == 0) return; jumpToSession(1); break;
             case "p": if (sessions.length == 0) return; jumpToSession(-1); break;
             case "]": changeSpeed(1); break;

@@ -1,6 +1,6 @@
-import type { editor, IPosition, IRange } from 'monaco-editor';
-import { lazy, MutableRefObject, Suspense, useEffect, useRef, useState } from 'react';
-import { CodeHighlight, Edit } from '../utils/types';
+import type { editor, IRange } from 'monaco-editor';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Edit } from '../utils/types';
 import { insertedBy } from '../utils/progsnap2';
 
 import "../css/code.css"
@@ -30,57 +30,32 @@ const range = (startLineNumber: number, startColumn: number, endLineNumber: numb
     ({ startLineNumber, startColumn, endLineNumber, endColumn });
 
 /**
- * The code at the current state, with the edit that produced it highlighted (and any `hoverHighlights`, e.g. the
- * code under the hovered tree node). Monaco itself is loaded by @monaco-editor/react; only its types are imported.
+ * The code at the current state, with the edit that produced it highlighted. Monaco itself is loaded by
+ * @monaco-editor/react; only its types are imported.
  *
  * Clicking a character (without selecting text) calls [onJump] with the edit that typed it.
  *
- * The editor is uncontrolled: the text is set once per state, and hovering only swaps its own decorations.
- * It fills its parent, which needs a definite height.
+ * The editor is uncontrolled: the text is set once per state. It fills its parent, which needs a definite height.
  */
-export default function Code({ codeStates, playback, edits, hoverHighlights, editorRef, onJump }: {
+export default function Code({ codeStates, playback, edits, onJump }: {
     codeStates: string[];
     playback: number;
     edits: Edit[];
-    hoverHighlights: CodeHighlight[];
-    editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>;
     onJump?: (state: number) => void;
 }) {
     const code = codeStates[playback] ?? "";
     const edit = edits[playback];
-    // Held in state as well as the ref so the effects run once Monaco has mounted.
+    // Held in state so the effects run once Monaco has mounted.
     const [ed, setEd] = useState<editor.IStandaloneCodeEditor | null>(null);
     const editDecorations = useRef<editor.IEditorDecorationsCollection | null>(null);
-    const hoverDecorations = useRef<editor.IEditorDecorationsCollection | null>(null);
-    const hover = useRef(hoverHighlights);
-    hover.current = hoverHighlights;
-
-    /** Where the current edit starts, or null with no edit. */
-    const editStart = (): IPosition | null => edit && ed ? ed.getModel()!.getPositionAt(edit.location) : null;
-
-    const applyHover = () => {
-        hoverDecorations.current?.set(hover.current.map(h => ({
-            range: range(h.startLineNumber, h.startColumn, h.endLineNumber, h.endColumn),
-            options: { className: "highlightHovered", zIndex: 2 },
-        })));
-    };
-
-    /** Scrolls to the hovered code, or else to the current edit. */
-    const reveal = () => {
-        const hovered = hover.current[0];
-        const position = hovered ? { lineNumber: hovered.startLineNumber, column: hovered.startColumn } : editStart();
-        if (position) ed!.revealPositionInCenter(position);
-    };
 
     // A new state: replace the text and mark the edit that produced it.
     useEffect(() => {
         if (!ed) return;
         ed.setValue(code);
         editDecorations.current ??= ed.createDecorationsCollection();
-        hoverDecorations.current ??= ed.createDecorationsCollection();
         if (!edit) {
             editDecorations.current.clear();
-            hoverDecorations.current.clear();
             return;
         }
 
@@ -97,16 +72,8 @@ export default function Code({ codeStates, playback, edits, hoverHighlights, edi
             },
             editDecoration,
         ]);
-        applyHover(); // setValue drops decorations on the old text
-        reveal();
+        ed.revealPositionInCenter(start);
     }, [ed, code, edit]);
-
-    // Hovering a tree node: only the hover decorations and scroll position change.
-    useEffect(() => {
-        if (!ed || !edit) return;
-        applyHover();
-        reveal();
-    }, [hoverHighlights]);
 
     useEffect(() => {
         if (!ed || !onJump) return;
@@ -132,7 +99,7 @@ export default function Code({ codeStates, playback, edits, hoverHighlights, edi
                         defaultLanguage='python'
                         options={OPTIONS}
                         loading={<Loading />}
-                        onMount={editor => { editorRef.current = editor; setEd(editor); }}
+                        onMount={setEd}
                     />
                 </Suspense>
             </div>

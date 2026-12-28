@@ -6,7 +6,6 @@ How to load data into Keystroke Explorer and read each of its views. For running
 - [Loading logs](#loading-logs)
 - [The code panel and playback](#the-code-panel-and-playback)
 - [Table](#table)
-- [Tree](#tree)
 - [Code Process](#code-process)
 - [Schedule](#schedule)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -43,11 +42,10 @@ to that file's latest edit so far (or
 its first, if it hasn't been edited yet). With it off, each file is replayed separately. Turning it on or off
 stays on the same edit.
 
-Changing the subject, assignment or file (outside **Follow edits**) resets playback to the start. On the main
-view, the server builds a file's parse trees the first time it is shown; they are kept until you open other logs.
+Changing the subject, assignment or file (outside **Follow edits**) resets playback to the start.
 
 With **Follow edits** on, the [Table](#table) lists every file's events (with a `CodeStateSection` column), while
-the [Tree](#tree) and [Code Process](#code-process) tabs show the file on screen at its own position.
+the [Code Process](#code-process) tab shows the file on screen at its own position.
 
 If a file can't be read, or has no `File.Edit` events, the start screen shows why.
 
@@ -64,7 +62,7 @@ the two panels to resize them (remembered in this browser); double-click it to g
 - The header says what the current edit did (and, for a single-file assignment, names the file): `− (` for a deletion, `+ self.num` for an
   insertion, then the character offset where it happened. Spaces show as `·` and newlines as `↵`.
 - In the code, the line of the current edit has a pale green band, inserted text is green, and a red bar marks
-  where text was deleted. Hovering a node in the [Tree](#tree) highlights its code in purple.
+  where text was deleted.
 - **Click a character** to jump to the edit that typed it. Selecting text doesn't jump.
 
 The **playback bar** underneath has buttons for first event, previous, play/pause, next and last event, a
@@ -106,70 +104,6 @@ for every column, the least important are hidden first: `X-Metadata`, `EventType
   button brings it back.
 - **When playback starts** the current event snaps to the middle and stays there while playing. When paused,
   stepping only scrolls the table if the current event would otherwise be off-screen.
-
-## Tree
-
-The Tree tab shows the parse tree of the code at the current event, root on the left. Trees are built by the
-server when you open a file, which takes a while for long sessions (around 6 s for 1,300 edits); meanwhile the
-tab shows how far the build has got (parsing, then bridging, then storing). Switching to another tab keeps the
-tree and its selection, so coming back is instant. If the server can't be reached, the tab says so.
-
-**States that don't compile** get a **bridging tree** when possible: a tree derived from the nearest states that
-do parse, with the text typed in between attached as *transient* nodes. Before the first state that compiles
-there is nothing to derive from, so those states have no tree, and the tab says so. The line at the bottom of
-the tab counts the file's states by kind: parsed, bridged, and no tree.
-
-### Reading the tree
-
-Labels are grammar rules (`If_Stmt`, `Expr_stmt`, ...) or, for leaves, the source text. A **bold** label marks a
-collapsed subtree.
-
-The **shape** says what kind of change a node has seen:
-
-| Shape | Meaning |
-|---|---|
-| ● circle | Unchanged, or transient (text typed while the code didn't parse) |
-| ■ square | The node's own text changed |
-| ▲ triangle | Its children changed (added or removed) |
-| ◆ diamond | A `...` standing for several collapsed siblings (see *Combine pruned siblings*) |
-
-The **colour** says when:
-
-| Colour | Meaning |
-|---|---|
-| Filled red | Changed in *this* edit |
-| Filled amber | Children changed in this edit |
-| Filled turquoise | Became transient in this edit |
-| Hollow, red / amber / turquoise outline | Changed, children changed, or transient in an *earlier* edit |
-| Blue | Unchanged |
-| Purple | The selected node, or the node under the mouse and its ancestors |
-| Black | Combined siblings |
-
-### Interacting
-
-- **Hover** a node to highlight its code in the editor (the editor scrolls to it).
-- **Click** a node to select it. A card shows its character range, its id, and its *lifetime*: the first and
-  last events at which it exists. The card's buttons jump to its first, previous, original, next and last
-  instance. While a node is selected it is followed from state to state, stays expanded, and is drawn in
-  purple.
-- **Alt-click** a node to collapse or expand its subtree by hand.
-- **Scroll** to zoom and **drag** to pan.
-- `r` and `e` jump to the next and previous bridging tree.
-
-When stepping between states, subtrees that start or stop being collapsed animate open or shut, so you can see
-what changed.
-
-### Tree settings
-
-The sliders icon at the top right of the panel opens the tree settings:
-
-| Setting | Effect |
-|---|---|
-| Pruned trees | Collapse chains of single-child nodes into their lowest node, unless an intermediate node's children changed. Most grammar rules wrap a single child, so this makes trees much smaller. On by default. |
-| Bridging trees | Show the trees derived for states that don't compile. Off: those states show a note instead. |
-| Tree size chart | Add a chart of tree size over time under the tree: green where the state parsed, red where it was bridged. Click it to jump to that event. |
-| Auto-prune unchanged subtrees | Collapse subtrees whose text hasn't changed over the last *N* states and won't over the next *M* (the two numbers below it). Only applies while *Pruned trees* is on. |
-| Combine pruned siblings | Replace runs of collapsed siblings with a single `...` node. Needs auto-prune. |
 
 ## Code Process
 
@@ -226,11 +160,10 @@ They work anywhere on the page, except while a dropdown or text field has focus.
 | `Space` | Play / pause |
 | `]` / `[` | Replay faster / slower |
 | `n` / `p` | Next work session / start of this (or the previous) one |
-| `r` / `e` | Next / previous bridging tree (once the trees are built; with none ahead or behind, the last / first event) |
 
 The keyboard icon at the top right of the panel lists them too.
 
 ## The replay-only view
 
-`/simple` (e.g. http://localhost:5173/simple) shows just the code panel and playback, full width. It never
-calls the tree server, so it works on its own, for example to skim through sessions quickly.
+`/simple` (e.g. http://localhost:5173/simple) shows just the code panel and playback, full width, for
+example to skim through sessions quickly.

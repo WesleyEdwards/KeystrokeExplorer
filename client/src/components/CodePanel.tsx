@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import type { editor } from "monaco-editor";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Code from "./Code";
 import PlaybackBar from "./PlaybackBar";
-import { CodeHighlight, Edit } from "../utils/types";
+import { Edit } from "../utils/types";
 import { usePlayback } from "../hooks/usePlayback";
 import type { Step } from "../utils/progsnap2";
 
@@ -78,7 +77,7 @@ function EditCaption({ edit }: { edit: Edit | undefined }) {
 }
 
 /** The assignment's files (listed down the side when there are several), the code at the current state, what the edit that produced it did, and the playback controls. */
-export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, steps, codeStates, edits, playback, setPlayback, timelinePlayback, hoverHighlights, editorRef, controls }: {
+export default function CodePanel({ files, file, onSelectFile, followEdits, onToggleFollowEdits, steps, codeStates, edits, playback, setPlayback, timelinePlayback, controls }: {
     files: string[];
     file: string;
     onSelectFile: (file: string) => void;
@@ -94,8 +93,6 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
     setPlayback: (state: number) => void;
     /** The position on the timeline the playback bar moves through, which may span files. */
     timelinePlayback: number;
-    hoverHighlights: CodeHighlight[];
-    editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>;
     controls: ReturnType<typeof usePlayback>;
 }) {
     // Claude: following edits switches files on its own, so keep the open one in view.
@@ -181,7 +178,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                         onPointerMove={dragListEdge}
                         onDoubleClick={() => setListWidth(DEFAULT_LIST_WIDTH)} />}
                 <div className="min-w-0 flex-1">
-                    <Code codeStates={codeStates} playback={playback} edits={edits} hoverHighlights={hoverHighlights} editorRef={editorRef} onJump={setPlayback} />
+                    <Code codeStates={codeStates} playback={playback} edits={edits} onJump={setPlayback} />
                 </div>
             </div>
             <PlaybackBar playback={timelinePlayback} controls={controls} disabled={codeStates.length == 0}

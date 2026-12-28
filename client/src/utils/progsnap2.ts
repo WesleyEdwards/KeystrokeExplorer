@@ -64,7 +64,7 @@ export function reconstructStates(selection: LogRow[]): { codeStates: string[]; 
     const edits: Edit[] = [];
     let state = "";
     selection.forEach(row => {
-        const location = row.SourceLocation;
+        const location = row.SourceLocation ?? 0; // an empty cell means the start of the file
         const insertText = row.InsertText != null ? String(row.InsertText) : "";
         const deleteText = row.DeleteText != null ? String(row.DeleteText) : "";
         state = state.slice(0, location) + insertText + state.slice(location + deleteText.length);
@@ -79,8 +79,7 @@ export function insertedBy(edits: Edit[], state: number): number[] {
     let owners: number[] = [];
     for (let i = 0; i <= state; i++) {
         const { location, insertText, deleteText } = edits[i];
-        const at = location ?? owners.length; // Claude: as reconstructStates' slice(0, undefined) does
-        owners = owners.slice(0, at).concat(new Array<number>(insertText.length).fill(i), owners.slice(at + deleteText.length));
+        owners = owners.slice(0, location).concat(new Array<number>(insertText.length).fill(i), owners.slice(location + deleteText.length));
     }
     return owners;
 }
