@@ -31,25 +31,25 @@ which logs are loaded; hover it for their names.
 
 When an assignment has several files (`CodeStateSection`), they're listed to the left of the code, grouped by
 folder (hover a name for the full path). Drag the list's right edge to widen it (remembered in this browser);
-double-click the edge to reset it. With **Follow edits** (at the right of the code panel's header; on by
+double-click the edge to reset it. With **Replay: All files** (at the right of the code panel's header; the
 default) playback runs through every file's
 edits in the order they happened (by `ClientTimestamp`, or log order if any edit has no timestamp), and the code
 panel switches to whichever file was just edited. The playback bar's track is then coloured
-by the file edited at each point (the dots in the file list are the key; with more than 8 files the 7 most
+by the file edited at each point (the dots in the file list are the key; with more than 6 files the 5 most
 edited get colours and the rest are grey), and hovering it names the event and its file. The file list also shows how many edits each file has had so
 far, and greys out files not edited yet. Clicking a file jumps
 to that file's latest edit so far (or
-its first, if it hasn't been edited yet). With it off, each file is replayed separately. Turning it on or off
-stays on the same edit.
+its first, if it hasn't been edited yet). With **This file**, only the open file's edits are
+replayed. Switching between the two stays on the same edit.
 
-Changing the subject, assignment or file (outside **Follow edits**) resets playback to the start.
+Changing the subject, assignment or file (with **This file** chosen) resets playback to the start.
 
-With **Follow edits** on, the [Table](#table) lists every file's events (with a `CodeStateSection` column), while
+With **All files** chosen, the [Table](#table) lists every file's events (with a `CodeStateSection` column), while
 the [Code Process](#code-process) tab shows the file on screen at its own position.
 
 If a file can't be read, or has no `File.Edit` events, the start screen shows why.
 
-The address bar keeps the subject, assignment, file, event and **Follow edits** setting
+The address bar keeps the subject, assignment, file, event and **Replay** choice
 (`?subject=…&assignment=…&file=…&event=…&follow=…`), so you can bookmark a moment or send it to a colleague.
 Logs aren't stored anywhere, so opening the link shows the start screen; once the same log is loaded, it opens at
 that moment. The link contains the `SubjectID`, so treat it like the data when sharing it.
@@ -91,7 +91,7 @@ this browser. Replay stops at the last event; pressing play there starts again f
 
 ![The table next to the code](images/explorer-table.png)
 
-The table lists every event of the file (with **Follow edits**, of every file, and a `CodeStateSection` column
+The table lists every event of the file (with **All files**, of every file, and a `CodeStateSection` column
 showing each file's name; hover it for the full path): its position (`#`), and the log's `EventID`, `EventType`,
 `SourceLocation`, `InsertText`, `DeleteText`, `ClientTimestamp`, `X-Compilable` and `X-Metadata` columns (those
 that exist in the data). Inserted text is green and deleted text red, with whitespace made visible;
@@ -136,7 +136,7 @@ character that follows it in the file (or at the far right, when typed at the en
 ## Schedule
 
 The Schedule tab shows when the student worked, using the same work sessions as `n` / `p` (a pause of more
-than 10 minutes starts a new one). With **Follow edits** on it covers the whole assignment, otherwise the open file.
+than 10 minutes starts a new one). With **All files** chosen it covers the whole assignment, otherwise the open file.
 
 - **Totals:** time worked (the sessions' lengths added up), the number of sessions, and how many of the days
   from the first session to the last had any work.

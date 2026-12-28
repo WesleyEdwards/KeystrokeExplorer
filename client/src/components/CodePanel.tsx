@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Code from "./Code";
-import PlaybackBar from "./PlaybackBar";
+import PlaybackBar, { ModeButton } from "./PlaybackBar";
 import { Edit } from "../utils/types";
 import { usePlayback } from "../hooks/usePlayback";
 import type { Step } from "../utils/progsnap2";
 
-/** Colours for files, in order; the dataviz skill's validated categorical palette. */
-const FILE_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+/** Colors for files, in an order that keeps neighbors distinct for color-blind viewers. No orange: that's the playhead's. */
+const FILE_COLORS = ["#0080a6", "#b0304a", "#7a5be0", "#e27bab", "#00713a", "#22b493"];
 /** The colour of files that don't get one of their own. */
-const OTHER_COLOR = "#94a3b8";
+const OTHER_COLOR = "#94a3a8";
 
 /**
  * Returns each of [files]' colour, given out in [files] order. With more files than colours, the most edited
@@ -142,11 +142,17 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                     <EditCaption edit={edits[playback]} />
                 </div>
                 {files.length > 1 &&
-                    <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-slate-600"
-                        title="Replay every file's edits in the order they happened, switching files as it goes">
-                        <input type="checkbox" className="h-3.5 w-3.5 accent-accent-600" checked={followEdits} onChange={onToggleFollowEdits} />
-                        Follow edits
-                    </label>}
+                    <div role="radiogroup" aria-label="Replay" className="ml-auto flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 p-0.5">
+                        <span className="pl-2 pr-1 text-xs text-slate-500">Replay</span>
+                        <ModeButton selected={followEdits} onClick={() => { if (!followEdits) onToggleFollowEdits(); }}
+                            title="Replay the edits to every file in the order they happened, switching to each file as it's edited">
+                            All files
+                        </ModeButton>
+                        <ModeButton selected={!followEdits} onClick={() => { if (followEdits) onToggleFollowEdits(); }}
+                            title="Replay only the edits to the open file">
+                            This file
+                        </ModeButton>
+                    </div>}
             </div>
             <div className="flex min-h-0 flex-1">
                 {files.length > 1 &&

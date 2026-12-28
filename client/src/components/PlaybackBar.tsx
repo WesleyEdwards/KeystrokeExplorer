@@ -138,9 +138,10 @@ function SpeedControl({ controls }: { controls: Controls }) {
     );
 }
 
-function ModeButton({ selected, disabled, onClick, children }: { selected: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+/** One option of a two-way switch. */
+export function ModeButton({ selected, disabled, title, onClick, children }: { selected: boolean; disabled?: boolean; title?: string; onClick: () => void; children: ReactNode }) {
     return (
-        <button type="button" role="radio" aria-checked={selected} disabled={disabled} onClick={onClick}
+        <button type="button" role="radio" aria-checked={selected} disabled={disabled} title={title} onClick={onClick}
             className={`rounded-md px-2 py-1 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${selected
                 ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-500 hover:text-slate-800"}`}>
