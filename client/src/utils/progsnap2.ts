@@ -138,7 +138,7 @@ export function mergeFiles(files: Record<string, LogRow[]>, logOrder: Map<LogRow
 }
 
 /** A pause longer than this (ms) between two edits starts a new work session. */
-export const SESSION_GAP = 10 * 60 * 1000;
+export const SESSION_GAP = 5 * 60 * 1000;
 
 /** A stretch of work: [first] and [last] are row indices, the times are in ms. */
 export type WorkSession = { first: number; last: number; startTime: number; endTime: number; edits: number };

@@ -39,7 +39,7 @@ Ideas from reviewing the multi-file ("Follow edits") work, roughly in priority o
   `X-Metadata` `FileInit`) stay on the timeline, so never-edited files can still be opened, but playback starts
   at the first real edit and the file list doesn't count them. `Home` still goes to event 0.
 - [x] **Show work sessions and real time.** The playback bar shows the event's date and time and its work
-  session (a pause over 10 minutes starts one); `n` / `p` jump between sessions. Possible follow-up: mark the
+  session (a pause over 5 minutes starts one); `n` / `p` jump between sessions. Possible follow-up: mark the
   session starts on the scrubber.
 - [x] **Click code to see when it was typed.** Clicking a character (without selecting) jumps to the edit that
   inserted it (`insertedBy` in `utils/progsnap2.ts`, replayed on each click).

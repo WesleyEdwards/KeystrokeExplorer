@@ -68,7 +68,7 @@ the two panels to resize them (remembered in this browser); double-click it to g
 The **playback bar** underneath has buttons for first event, previous, play/pause, next and last event, a
 scrubber, and the position as `event / last event`. Events are numbered from 0, in timeline order. If the log
 has timestamps, the line under the position gives the event's date and time and which **work session** it is
-in: a new session starts after a pause of more than 10 minutes, and `n` / `p` jump between sessions.
+in: a new session starts after a pause of more than 5 minutes, and `n` / `p` jump between sessions.
 
 Some logs start each file with a setup event that only loads its starting contents (`X-FileInit`, or a SQLite
 log's `FileInit` rows). Playback starts after them, at the first real edit; `Home` still goes back to event 0.
@@ -136,7 +136,7 @@ character that follows it in the file (or at the far right, when typed at the en
 ## Schedule
 
 The Schedule tab shows when the student worked, using the same work sessions as `n` / `p` (a pause of more
-than 10 minutes starts a new one). With **All files** chosen it covers the whole assignment, otherwise the open file.
+than 5 minutes starts a new one). With **All files** chosen it covers the whole assignment, otherwise the open file.
 
 - **Totals:** time worked (the sessions' lengths added up), the number of sessions, and how many of the days
   from the first session to the last had any work.
