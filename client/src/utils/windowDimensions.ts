@@ -1,7 +1,7 @@
 import { RefObject, useEffect, useState } from "react"
 
 /** The element's current offset size, kept up to date as it resizes. */
-export const useContainerDimensions = (ref: RefObject<HTMLElement>) => {
+export const useContainerDimensions = (ref: RefObject<HTMLElement | null>) => {
     const [size, setSize] = useState({ width: 0, height: 0 })
 
     useEffect(() => {

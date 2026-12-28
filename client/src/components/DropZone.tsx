@@ -38,7 +38,7 @@ export function EmptyState({ onFiles, error }: { onFiles: (files: File[]) => voi
                 <p className="mt-1 text-sm text-slate-500">
                     Drop ProgSnap2 CSV or SQLite logs here, or choose them from your computer. Several files load as one dataset.
                 </p>
-                <label className="mt-6 inline-flex cursor-pointer items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2">
+                <label className="mt-6 inline-flex cursor-pointer items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-blue-700 focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2">
                     Choose files
                     <input type="file" multiple accept={ACCEPTED_FILES} className="sr-only"
                         onChange={e => { onFiles([...e.target.files ?? []]); e.target.value = ""; }} />

@@ -14,7 +14,7 @@ Alongside the code it shows:
 ![The explorer: code replay on the left, the edit log on the right](docs/images/explorer-table.png)
 
 It was built for computing-education research on students' programming process. Any text file replays; the editor
-highlights Python.
+highlights Python, Java and C.
 
 ## Quick start
 
@@ -37,7 +37,8 @@ Open http://localhost:5173 and drop a log onto the page. Everything runs in the 
    current edit did (`+ self.num at 653`). Playback either follows the student's real timing (sped up, with
    pauses capped at 3 s) or steps at a fixed rate; choose with the speed button.
 4. **Explore** in the right-hand panel: the **Table** (click a row to jump there), the **Code Process** chart
-   (click to jump to that moment) and the **Schedule** (click a session to jump to its start).
+   (click to jump to that moment, or drag to run through the edits) and the
+   **Schedule** (the same, by time of day).
 
 Keyboard shortcuts work anywhere on the page:
 

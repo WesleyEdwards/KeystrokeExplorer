@@ -95,7 +95,8 @@ The table lists every event of the file (with **Follow edits**, of every file, a
 showing each file's name; hover it for the full path): its position (`#`), and the log's `EventID`, `EventType`,
 `SourceLocation`, `InsertText`, `DeleteText`, `ClientTimestamp`, `X-Compilable` and `X-Metadata` columns (those
 that exist in the data). Inserted text is green and deleted text red, with whitespace made visible;
-`X-Compilable` shows as a green or red dot. Hover a cut-off cell to see all of it. When the panel is too narrow
+`X-Compilable` shows as a green or red dot, and `ClientTimestamp` as a time in your browser's time zone
+(hover it for the value in the log). Hover a cut-off cell to see all of it. When the panel is too narrow
 for every column, the least important are hidden first: `X-Metadata`, `EventType`, `EventID`,
 `ClientTimestamp`, `X-Compilable`, `CodeStateSection`, then `SourceLocation`.
 
@@ -118,7 +119,8 @@ The Code Process tab draws the whole session at once:
   was typed and where it was deleted.
 - **The left edge** shows whether the code compiled at each event (green or red), when the log has
   `X-Compilable`.
-- **The orange line** is the current event. Click anywhere on the chart to jump to that event.
+- **The orange line** is the current event. Click anywhere on the chart to jump to that event, or drag up and
+  down to run through the edits, with the code following along.
 
 Reading it:
 
@@ -143,12 +145,16 @@ than 10 minutes starts a new one). With **Follow edits** on it covers the whole 
   the current event, and a black line marks the current event's time.
 - **The session list** gives each session's day, start and end time, length and number of edits.
 
-Hover a bar or a row to describe that session; click it to jump to its first event. Times are in your
-browser's time zone, and setup events aren't part of any session. Logs without timestamps have no schedule.
+Click the chart to jump to the edit at that time, or drag across it to run through the edits, with the code
+following along; moving up or down goes to another day. Where there was no work, it stays on the last edit before
+the gap. Click a row of the session list to jump to that session's first event.
+
+Hover a bar or a row to describe that session. Times are in your browser's time zone, and setup events aren't
+part of any session. Logs without timestamps have no schedule.
 
 ## Keyboard shortcuts
 
-They work anywhere on the page, except while a dropdown or text field has focus. In the editor, the arrow keys,
+They work anywhere on the page, except while a dropdown has focus. In the editor, the arrow keys,
 `Home` and `End` move the editor's cursor instead.
 
 | Keys | Action |

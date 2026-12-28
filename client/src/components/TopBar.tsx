@@ -45,7 +45,7 @@ export default function TopBar({ data, children }: { data: TaskSelection; childr
                     <span className="max-w-[16rem] truncate text-xs text-slate-500" title={data.fileNames.join("\n")}>
                         Showing {logs}
                     </span>}
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500">
                     <UploadFileIcon sx={{ fontSize: 18 }} />
                     {loaded ? "Open logs…" : "Open logs"}
                     <input type="file" multiple accept={ACCEPTED_FILES} className="sr-only"
@@ -72,8 +72,9 @@ function Picker({ label, options, chosen, onChange }: {
                 ? <span className="max-w-[12rem] truncate text-sm text-slate-800" title={chosen}>{chosen}</span>
                 : <select
                     id={id}
-                    className="max-w-[12rem] rounded-md border border-slate-300 bg-white py-1 pl-2 pr-7 text-sm text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    onChange={e => onChange(e.target.value)}
+                    className="max-w-[12rem] rounded-md border border-slate-300 bg-white py-1 pl-2 pr-7 text-sm text-slate-800 shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+                    // Claude: a focused dropdown takes every key, so give the hotkeys back once a choice is made.
+                    onChange={e => { onChange(e.target.value); e.target.blur(); }}
                     value={chosen}
                 >
                     {options.map(option => <option key={option}>{option}</option>)}

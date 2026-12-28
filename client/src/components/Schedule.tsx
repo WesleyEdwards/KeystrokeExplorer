@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { rowTime, SESSION_GAP, type LogRow, type WorkSession } from "../utils/progsnap2";
+import { isSetupRow, rowTime, SESSION_GAP, type LogRow, type WorkSession } from "../utils/progsnap2";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -21,7 +21,8 @@ function duration(ms: number) {
 
 /**
  * When the student worked: each day's work sessions laid out over the hours of the day, totals, and a list of
- * the sessions. Clicking a session jumps to its first event. Times are in this browser's time zone.
+ * the sessions. Pressing or dragging on the chart goes to the edit at that time; clicking a session in the list
+ * jumps to its first event. Times are in this browser's time zone.
  */
 export default function Schedule({ sessions, rows, playback, setPlayback }: {
     sessions: WorkSession[];
@@ -62,6 +63,20 @@ export default function Schedule({ sessions, rows, playback, setPlayback }: {
     const spanDays = Math.round((startOfDay(sessions.at(-1)!.endTime) - startOfDay(sessions[0].startTime)) / (24 * HOUR)) + 1;
     const shown = hovered ?? (current >= 0 ? current : null);
 
+    /** Goes to the latest edit at the pointer's time, on the day it's level with, while the chart is pressed. */
+    const seekTo = (e: React.PointerEvent<HTMLDivElement>) => {
+        const chart = e.currentTarget;
+        if (!chart.hasPointerCapture(e.pointerId)) return;
+        const { top, height } = chart.getBoundingClientRect();
+        const level = Math.floor((e.clientY - top) / height * days.size);
+        const [dayStart, segments] = [...days][Math.max(0, Math.min(days.size - 1, level))];
+        const track = chart.querySelector("[data-track]")!.getBoundingClientRect();
+        const msIntoDay = firstHour * HOUR + (e.clientX - track.left) / track.width * span;
+        // Claude: left of the day's first edit there's nothing earlier that day, so stay on that edit.
+        const time = dayStart + Math.max(msIntoDay, segments[0].from);
+        setPlayback(rows.findLastIndex(row => !isSetupRow(row) && rowTime(row) <= time));
+    };
+
     return (
         <div className="h-full overflow-y-auto p-4 text-sm text-slate-700">
             <div className="mb-4 grid grid-cols-3 gap-3">
@@ -70,11 +85,14 @@ export default function Schedule({ sessions, rows, playback, setPlayback }: {
                 <Stat label="Days worked" value={`${days.size} of ${spanDays}`} />
             </div>
 
-            <p className="mb-2 h-5 truncate text-xs text-slate-500">
-                {shown != null
-                    ? <SessionSummary session={sessions[shown]} number={shown + 1} />
-                    : "Hover a session to see it; click to jump there."}
-            </p>
+            <div className="mb-2 flex h-5 gap-4 text-xs text-slate-500">
+                <p className="truncate">
+                    {shown != null
+                        ? <SessionSummary session={sessions[shown]} number={shown + 1} />
+                        : "Hover a session to see it."}
+                </p>
+                <span className="ml-auto shrink-0">click or drag to move through time</span>
+            </div>
 
             <div className="mb-1 ml-28 mr-5 flex text-[11px] text-slate-400">
                 <div className="relative h-4 flex-1">
@@ -82,23 +100,27 @@ export default function Schedule({ sessions, rows, playback, setPlayback }: {
                         <span key={hour} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${x(hour * HOUR)}%` }}>{hourLabel(hour)}</span>)}
                 </div>
             </div>
-            <div className="mb-6 mr-5">
+            <div className="mb-6 mr-5 cursor-crosshair touch-pan-y select-none"
+                onPointerDown={e => {
+                    if (e.button != 0) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    seekTo(e);
+                }}
+                onPointerMove={seekTo}>
                 {[...days].map(([dayStart, segments]) =>
                     <div key={dayStart} className="flex h-7 items-center">
                         <div className="w-28 shrink-0 pr-3 text-right text-xs text-slate-500">{day(dayStart)}</div>
-                        <div className="relative h-full flex-1 border-b border-slate-100">
+                        <div data-track className="relative h-full flex-1 border-b border-slate-100">
                             {ticks.map(hour =>
                                 <div key={hour} className="absolute inset-y-0 border-l border-slate-100" style={{ left: `${x(hour * HOUR)}%` }} />)}
                             {segments.map(({ session, from, to }) =>
                                 // Claude: a hit area taller than the bar, so short sessions are easy to point at.
-                                <button key={`${session}-${from}`} type="button" aria-label={`Session ${session + 1}`}
+                                <div key={`${session}-${from}`}
                                     className="group absolute inset-y-0 flex items-center"
                                     style={{ left: `${x(from)}%`, width: `max(4px, ${(to - from) / span * 100}%)` }}
-                                    onMouseEnter={() => setHovered(session)} onMouseLeave={() => setHovered(null)}
-                                    onFocus={() => setHovered(session)} onBlur={() => setHovered(null)}
-                                    onClick={() => setPlayback(sessions[session].first)}>
-                                    <span className={`h-3 w-full rounded-sm ${session == current ? "bg-blue-700" : "bg-blue-500/70 group-hover:bg-blue-600"}`} />
-                                </button>)}
+                                    onMouseEnter={() => setHovered(session)} onMouseLeave={() => setHovered(null)}>
+                                    <span className={`h-3 w-full rounded-xs ${session == current ? "bg-blue-700" : "bg-blue-500/70 group-hover:bg-blue-600"}`} />
+                                </div>)}
                             {Number.isFinite(now) && startOfDay(now) == dayStart &&
                                 <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-slate-900" style={{ left: `${x(now - dayStart)}%` }} title="Current event" />}
                         </div>

@@ -21,6 +21,10 @@ export const isEditRow = (row: LogRow) => row.EventType == "File.Edit" || row.Ev
  */
 export const isSetupRow = (row: LogRow) => row.EventType == "X-FileInit" || row["X-Metadata"] == "FileInit";
 
+/** Returns whether an `X-Compilable` cell says the code compiled, or null if the cell is empty or missing. */
+export const parseCompilable = (value: unknown): boolean | null =>
+    value == null || value === "" ? null : ["1", "true"].includes(String(value).toLowerCase());
+
 /** SQLite logs don't record the assignment; they all go under this one. */
 export const SQLITE_ASSIGNMENT = "assignment";
 

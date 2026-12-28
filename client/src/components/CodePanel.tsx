@@ -68,9 +68,9 @@ function EditCaption({ edit }: { edit: Edit | undefined }) {
     return (
         <span className="flex min-w-0 items-center gap-2 font-mono text-xs">
             {edit.deleteText.length > 0 &&
-                <span className="truncate rounded bg-red-50 px-1.5 py-0.5 text-red-700" title={edit.deleteText}>− {visible(edit.deleteText)}</span>}
+                <span className="truncate rounded-sm bg-red-50 px-1.5 py-0.5 text-red-700" title={edit.deleteText}>− {visible(edit.deleteText)}</span>}
             {edit.insertText.length > 0 &&
-                <span className="truncate rounded bg-green-50 px-1.5 py-0.5 text-green-700" title={edit.insertText}>+ {visible(edit.insertText)}</span>}
+                <span className="truncate rounded-sm bg-green-50 px-1.5 py-0.5 text-green-700" title={edit.insertText}>+ {visible(edit.insertText)}</span>}
             <span className="shrink-0 text-slate-400">at {edit.location}</span>
         </span>
     );
@@ -135,7 +135,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
     const groups = [...folders].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
 
     return (
-        <section className="flex min-h-[24rem] flex-1 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <section className="flex min-h-[24rem] flex-1 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
             <div className="flex h-11 items-center gap-3 border-b border-slate-200 px-4">
                 {files.length < 2 && <span className="shrink-0 font-mono text-sm font-medium text-slate-800">{file}</span>}
                 <div className="flex min-w-0 items-center">
@@ -178,7 +178,7 @@ export default function CodePanel({ files, file, onSelectFile, followEdits, onTo
                         onPointerMove={dragListEdge}
                         onDoubleClick={() => setListWidth(DEFAULT_LIST_WIDTH)} />}
                 <div className="min-w-0 flex-1">
-                    <Code codeStates={codeStates} playback={playback} edits={edits} onJump={setPlayback} />
+                    <Code file={file} codeStates={codeStates} playback={playback} edits={edits} onJump={setPlayback} />
                 </div>
             </div>
             <PlaybackBar playback={timelinePlayback} controls={controls} disabled={codeStates.length == 0}

@@ -25,7 +25,7 @@ current `SubjectID`, assignment and file, so a copied link contains them.
 
 ## Client
 
-React 18 + TypeScript, built with Vite. Styling is Tailwind; the editor is Monaco, served from the app's own
+React 19 + TypeScript, built with Vite. Styling is Tailwind; the editor is Monaco, served from the app's own
 bundle as a lazily loaded chunk; the code process chart is drawn on a canvas. Log rows are plain objects (`LogRow` in `utils/progsnap2.ts`).
 
 | Path (`client/src/`) | What |
@@ -44,7 +44,7 @@ bundle as a lazily loaded chunk; the code process chart is drawn on a canvas. Lo
 | `utils/progsnap2.ts` | CSV loading, task indexing and replaying edits into code states. |
 | `utils/sqliteToProgSnap2.ts` | Converts SQLite logs into ProgSnap2 rows. |
 | `utils/codeProcessModel.ts` | The data behind the code process chart: every character ever inserted, with its lifetime. |
-| `utils/monaco.ts` | Points `@monaco-editor/react` at the bundled Monaco (core editor and Python only) instead of a CDN. |
+| `utils/monaco.ts` | Points `@monaco-editor/react` at the bundled Monaco (core editor and Python, Java and C highlighting only) instead of a CDN. |
 
 The playback position lives in `useTaskSelection`; every view reads it, and the table, chart, schedule and
 controls set it.

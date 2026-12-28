@@ -1,4 +1,4 @@
-import type { LogRow } from "../utils/progsnap2";
+import { parseCompilable, type LogRow } from "../utils/progsnap2";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useContainerDimensions } from "../utils/windowDimensions";
 
@@ -111,8 +111,13 @@ function Cell({ column, value }: { column: string; value: unknown }) {
         return <td className={`truncate px-3 font-mono text-xs ${color}`} title={text}>{visible(text)}</td>;
     }
     if (column == "X-Compilable" && text != "") {
-        const ok = text == "1" || text.toLowerCase() == "true";
+        const ok = parseCompilable(value);
         return <td className="px-3"><span className={`inline-block h-2 w-2 rounded-full ${ok ? "bg-green-500" : "bg-red-500"}`} title={ok ? "compiles" : "doesn't compile"} /></td>;
+    }
+    // Claude: 0 is what setup events have, not a real time.
+    if (column == "ClientTimestamp" && (typeof value == "number" && value > 0 || value instanceof Date)) {
+        const time = new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
+        return <td className="truncate px-3 tabular-nums text-slate-700" title={text}>{time}</td>;
     }
     if (column == "CodeStateSection") {
         return <td className="truncate px-3 font-mono text-xs text-slate-700" title={text}>{text.split("/").pop()}</td>;

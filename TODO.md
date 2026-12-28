@@ -20,7 +20,7 @@ Known issues and planned work, roughly in priority order within each section.
   on the UI thread, freezing the spinner. Use Papa's `worker: true` or do the load and index in a Web Worker.
   The 3.4 MB compilers-class SQLite log (`datasets/compilers_class_assignments`) froze the page long enough for
   a 30 s screenshot to time out; SQLite conversion (sql.js) needs the worker too, not just CSV parsing.
-- [ ] **Bundle size.** The main chunk is ~400 KB minified (~135 KB gzipped); Monaco is a separate lazy chunk. Left:
+- [ ] **Bundle size.** The main chunk is ~495 KB minified (~160 KB gzipped); Monaco is a separate lazy chunk. Left:
   `sql.js` imported statically even for CSV users (dynamic `import()`, ~14 KB gz); MUI + emotion for a Drawer, a
   Popover and a dozen icons (~39 KB gz); react-router for two routes (~14 KB gz).
 

@@ -29,8 +29,9 @@ A few things worth knowing before changing it:
 - **Playback state** lives in `components/Data.tsx` (and `SimpleData.tsx`); `hooks/usePlayback.ts` owns
   stepping, replay timing and the hotkeys, which are bound to the window.
 - **Monaco is bundled**, not loaded from a CDN: `utils/monaco.ts` configures `@monaco-editor/react` with the
-  core editor and Python highlighting only, loaded lazily by `components/Code.tsx`. To highlight another
-  language, import its `basic-languages/*/…contribution` there.
+  core editor and highlighting for Python, Java and C only, loaded lazily by `components/Code.tsx`. To highlight another
+  language, import its `languages/definitions/*/register` there
+  and add its file extension in `components/Code.tsx`.
 - **SQLite support** uses sql.js, whose WebAssembly binary `utils/sqliteToProgSnap2.ts` imports from the package.
 - **The code process chart** is drawn onto a canvas (`components/CodeProcess.tsx`); React only owns its container.
 

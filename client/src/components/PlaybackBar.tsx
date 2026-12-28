@@ -28,19 +28,19 @@ export default function PlaybackBar({ playback, controls, disabled, track, descr
     const { last, play, togglePlay, step, seek } = controls;
     const progress = last == 0 ? 0 : (playback / last) * 100;
     return (
-        <div className="flex items-center gap-3 border-t border-slate-200 bg-slate-50/80 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 bg-slate-50/80 px-3 py-2">
             <div className="flex items-center">
                 <IconButton title="First event (Home)" onClick={() => seek(0)} disabled={disabled}><FirstPageIcon fontSize="small" /></IconButton>
                 <IconButton title="Previous event (d / ←, D for 10)" onClick={() => step(-1)} disabled={disabled}><ChevronLeftIcon fontSize="small" /></IconButton>
                 <button type="button" title={play ? "Pause (space)" : "Play (space)"} onClick={togglePlay} disabled={disabled}
-                    className="mx-1 flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm transition hover:bg-blue-700 disabled:bg-slate-300">
+                    className="mx-1 flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-white shadow-xs transition hover:bg-blue-700 disabled:bg-slate-300">
                     {play ? <PauseIcon fontSize="small" /> : <PlayArrowIcon fontSize="small" />}
                 </button>
                 <IconButton title="Next event (f / →, F for 10)" onClick={() => step(1)} disabled={disabled}><ChevronRightIcon fontSize="small" /></IconButton>
                 <IconButton title="Last event (End)" onClick={() => seek(last)} disabled={disabled}><LastPageIcon fontSize="small" /></IconButton>
             </div>
             {/* The window-level hotkeys handle the arrow keys; stop the slider from also moving on them. */}
-            <input type="range" aria-label="Playback position" className={`scrubber flex-1 ${track ? "scrubber-tracked" : ""}`}
+            <input type="range" aria-label="Playback position" className={`scrubber min-w-10 flex-1 ${track ? "scrubber-tracked" : ""}`}
                 min={0} max={last} value={playback} disabled={disabled}
                 style={{ ["--progress" as string]: `${progress}%`, ["--track" as string]: track }}
                 onKeyDown={e => e.preventDefault()} onChange={e => seek(Number(e.target.value))}
@@ -50,11 +50,13 @@ export default function PlaybackBar({ playback, controls, disabled, track, descr
                     // Claude: set directly, so hovering doesn't re-render the panel on every mouse move.
                     e.currentTarget.title = describeEvent(Math.round((e.clientX - box.left) / box.width * last));
                 }} />
-            <div className="min-w-[6.5rem] text-right tabular-nums leading-tight">
-                <div className="text-sm text-slate-600"><span className="font-semibold text-slate-900">{playback}</span> / {last}</div>
-                {controls.hasTimestamps && <EventTime controls={controls} />}
+            <div className="ml-auto flex items-center gap-3">
+                <div className="min-w-[6.5rem] text-right tabular-nums leading-tight">
+                    <div className="text-sm text-slate-600"><span className="font-semibold text-slate-900">{playback}</span> / {last}</div>
+                    {controls.hasTimestamps && <EventTime controls={controls} />}
+                </div>
+                <SpeedControl controls={controls} />
             </div>
-            <SpeedControl controls={controls} />
         </div>
     );
 }
@@ -87,7 +89,7 @@ function SpeedControl({ controls }: { controls: Controls }) {
     return (
         <>
             <button type="button" title="Replay speed ([ slower, ] faster)" onClick={e => setAnchor(e.currentTarget)}
-                className="flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium tabular-nums text-slate-700 shadow-sm transition hover:bg-slate-50">
+                className="flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium tabular-nums text-slate-700 shadow-xs transition hover:bg-slate-50">
                 <SpeedIcon sx={{ fontSize: 16 }} className="text-slate-500" />
                 {speedLabel(controls)}
             </button>
@@ -140,7 +142,7 @@ function ModeButton({ selected, disabled, onClick, children }: { selected: boole
     return (
         <button type="button" role="radio" aria-checked={selected} disabled={disabled} onClick={onClick}
             className={`rounded-md px-2 py-1 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${selected
-                ? "bg-white text-slate-900 shadow-sm"
+                ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-500 hover:text-slate-800"}`}>
             {children}
         </button>
@@ -148,7 +150,7 @@ function ModeButton({ selected, disabled, onClick, children }: { selected: boole
 }
 
 const Kbd = ({ children }: { children: ReactNode }) =>
-    <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-mono text-[11px] text-slate-600">{children}</kbd>;
+    <kbd className="rounded-sm border border-slate-300 bg-slate-50 px-1 font-mono text-[11px] text-slate-600">{children}</kbd>;
 
 export function IconButton({ title, onClick, disabled, active, children }: {
     title: string;

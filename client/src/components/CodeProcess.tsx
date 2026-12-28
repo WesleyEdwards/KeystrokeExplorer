@@ -1,4 +1,4 @@
-import type { LogRow } from "../utils/progsnap2";
+import { parseCompilable, type LogRow } from "../utils/progsnap2";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { buildCodeProcess } from "../utils/codeProcessModel";
@@ -9,7 +9,7 @@ const BAR = "steelblue";
 const MARK = "red";
 const PLAYBAR = "#EDBB99";
 
-type ChartData = ReturnType<typeof buildCodeProcess> & { compilable: boolean[] | null };
+type ChartData = ReturnType<typeof buildCodeProcess> & { compilable: (boolean | null)[] | null };
 
 /** Pixels per event on the y axis. */
 const scale = (data: ChartData, height: number) => height / (data.lastEvent == 0 ? 1 : data.lastEvent);
@@ -45,6 +45,7 @@ function draw(canvas: HTMLCanvasElement, data: ChartData, width: number, height:
     }
     if (data.compilable) {
         data.compilable.forEach((ok, i) => {
+            if (ok == null) return;
             ctx.fillStyle = ok ? "lightgreen" : "red";
             ctx.fillRect(0, i * f - 2.25, 2.25, 4);
         });
@@ -66,11 +67,10 @@ export default function CodeProcess({ rows, playback, setPlayback }: {
 
     const data = useMemo<ChartData | null>(() => {
         if (rows == null || rows.length == 0) return null;
-        const hasCompilable = !!rows[0]["X-Compilable"];
-        if (!hasCompilable) console.log('Compilation information is not available');
+        const compilable = rows.map(row => parseCompilable(row["X-Compilable"]));
         return {
             ...buildCodeProcess(rows),
-            compilable: hasCompilable ? rows.map(row => row["X-Compilable"] == 1) : null,
+            compilable: compilable.some(ok => ok != null) ? compilable : null,
         };
     }, [rows]);
 
@@ -91,9 +91,9 @@ export default function CodeProcess({ rows, playback, setPlayback }: {
 
     const playbarY = data ? playback * scale(data, size.height) - 2 : 0;
 
-    /** Clicking the chart jumps to the event at that height. */
-    const seekTo = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (!data) return;
+    /** Goes to the event at the pointer's height, while the chart is pressed. */
+    const seekTo = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!data || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
         const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
         setPlayback(Math.max(0, Math.min(data.lastEvent, Math.round(y / scale(data, size.height)))));
     };
@@ -101,18 +101,24 @@ export default function CodeProcess({ rows, playback, setPlayback }: {
     return (
         <div className="flex h-full flex-col">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
-                <Legend swatch={<span className="h-3 w-3 rounded-sm" style={{ background: BAR }} />}>a character, from typed to deleted</Legend>
+                <Legend swatch={<span className="h-3 w-3 rounded-xs" style={{ background: BAR }} />}>a character, from typed to deleted</Legend>
                 <Legend swatch={<span className="h-0.5 w-3" style={{ background: MARK }} />}>typed / deleted</Legend>
                 {data?.compilable && <Legend swatch={<span className="flex h-3 w-1"><span className="flex-1 bg-green-300" /><span className="flex-1 bg-red-500" /></span>}>compiles (left edge)</Legend>}
                 <Legend swatch={<span className="h-0.5 w-3" style={{ background: PLAYBAR }} />}>current event</Legend>
-                <span className="ml-auto">click to jump</span>
+                <span className="ml-auto">click or drag to move through time</span>
             </div>
             <div className="flex min-h-0 flex-1 gap-2 p-3 pl-1">
                 <div className="flex w-5 items-center justify-center">
                     <span className="rotate-90 whitespace-nowrap text-[11px] text-slate-400">time →</span>
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <div id="chart" ref={container} onClick={seekTo} className={data ? "cursor-crosshair" : ""}>
+                    <div id="chart" ref={container} className={`touch-none ${data ? "cursor-crosshair" : ""}`}
+                        onPointerDown={e => {
+                            if (e.button != 0) return;
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            seekTo(e);
+                        }}
+                        onPointerMove={seekTo}>
                         <canvas ref={canvas} style={{ width: size.width, height: size.height }} />
                         {data && <div className="playbar" style={{ background: PLAYBAR, transform: `translateY(${playbarY}px)` }} />}
                     </div>

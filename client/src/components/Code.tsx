@@ -24,6 +24,9 @@ const OPTIONS: editor.IStandaloneEditorConstructionOptions = {
     scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
 };
 
+/** Highlighting by file extension; each language must also be registered in utils/monaco.ts. */
+const LANGUAGES: Record<string, string> = { py: "python", java: "java", c: "c", h: "c" };
+
 const Loading = () => <div className="flex h-full items-center justify-center text-sm text-slate-400">Loading editor…</div>;
 
 const range = (startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number): IRange =>
@@ -37,7 +40,8 @@ const range = (startLineNumber: number, startColumn: number, endLineNumber: numb
  *
  * The editor is uncontrolled: the text is set once per state. It fills its parent, which needs a definite height.
  */
-export default function Code({ codeStates, playback, edits, onJump }: {
+export default function Code({ file, codeStates, playback, edits, onJump }: {
+    file: string;
     codeStates: string[];
     playback: number;
     edits: Edit[];
@@ -96,7 +100,7 @@ export default function Code({ codeStates, playback, edits, onJump }: {
                 <Suspense fallback={<Loading />}>
                     <MonacoEditor
                         height="100%"
-                        defaultLanguage='python'
+                        language={LANGUAGES[file.split(".").pop()!] ?? "plaintext"}
                         options={OPTIONS}
                         loading={<Loading />}
                         onMount={setEd}

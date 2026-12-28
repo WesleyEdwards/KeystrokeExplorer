@@ -40,10 +40,9 @@ function isTypingTarget(e: KeyboardEvent) {
     if (!el) return false;
     // The read-only editor types nothing, so it only keeps the keys that move its cursor.
     if (el.closest(".monaco-editor")) return ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key);
-    if (el.isContentEditable || el.tagName == "TEXTAREA" || el.tagName == "SELECT") return true;
-    if (el.tagName == "INPUT") return (el as HTMLInputElement).type != "range";
-    // Space and Enter on a focused button press the button; don't also toggle playback.
-    return el.tagName == "BUTTON" && (e.key == " " || e.key == "Enter");
+    if (el.tagName == "SELECT") return true;
+    // Space and Enter on a focused button or checkbox press it; don't also toggle playback.
+    return (e.key == " " || e.key == "Enter") && el.matches("button, input:not([type=range])");
 }
 
 /**
@@ -140,6 +139,21 @@ export function usePlayback({ playback, setPlayback, count, selection }: {
         const listener = (e: KeyboardEvent) => handler.current(e);
         window.addEventListener("keydown", listener);
         return () => window.removeEventListener("keydown", listener);
+    }, []);
+
+    // Claude: a clicked button or checkbox keeps the focus, so Space would press it again instead of playing. Let go
+    // of it after a mouse click (`detail` is 0 when pressed from the keyboard); a label focuses its checkbox only
+    // once the click is over, hence the timeout.
+    useEffect(() => {
+        const releaseFocus = (e: MouseEvent) => {
+            if (e.detail == 0) return;
+            setTimeout(() => {
+                const focused = document.activeElement as HTMLElement | null;
+                if (focused?.matches("button, input")) focused.blur();
+            });
+        };
+        window.addEventListener("click", releaseFocus);
+        return () => window.removeEventListener("click", releaseFocus);
     }, []);
 
     return { play, togglePlay, step, seek, last, settings, setSettings, mode, hasTimestamps, time, sessions, session };

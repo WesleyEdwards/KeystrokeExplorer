@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertedBy, LogRow, mergeFiles, reconstructStates, SESSION_GAP, workSessions } from "./progsnap2";
+import { insertedBy, LogRow, mergeFiles, parseCompilable, reconstructStates, SESSION_GAP, workSessions } from "./progsnap2";
 import { Edit } from "./types";
 
 /** An edit row of [file] at [time]; [name] only labels it in assertions. */
@@ -106,6 +106,14 @@ describe("workSessions", () => {
     it("is empty without usable timestamps", () => {
         expect(workSessions([at(0), { EventType: "File.Edit", ClientTimestamp: "" }])).toEqual([]);
         expect(workSessions([])).toEqual([]);
+    });
+});
+
+describe("parseCompilable", () => {
+    it("tells not compiling apart from no value", () => {
+        expect([1, "1", true, "True"].map(parseCompilable)).toEqual([true, true, true, true]);
+        expect([0, "0", false, "False"].map(parseCompilable)).toEqual([false, false, false, false]);
+        expect([null, undefined, ""].map(parseCompilable)).toEqual([null, null, null]);
     });
 });
 
